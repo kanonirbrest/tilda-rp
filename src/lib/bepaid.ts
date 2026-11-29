@@ -232,9 +232,9 @@ export async function createBepaidPayment(opts: {
         /** секунды до авто-редиректа на success_url после успеха (документация checkout) */
         auto_return: 3,
       },
-      /** Без способов оплаты часть витрин отклоняет сессию; карта — универсальный минимум */
+      /** Без способов оплаты часть витрин отклоняет сессию; карта — универсальный минимум. СБП — только если включён в кабинете bePaid для магазина. */
       payment_method: {
-        types: ["credit_card" as const],
+        types: ["credit_card" as const, "sbp" as const],
       },
       order: {
         amount: opts.amountCents,
