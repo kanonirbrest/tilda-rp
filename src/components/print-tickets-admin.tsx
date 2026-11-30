@@ -174,17 +174,6 @@ export function PrintTicketsAdmin() {
           <button type="submit" className="btn" disabled={loading}>
             Сгенерировать
           </button>
-          {lastRange ? (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => downloadPdf(lastRange.from, lastRange.to)}
-            >
-              Скачать PDF {String(lastRange.from).padStart(5, "0")}–{String(lastRange.to).padStart(5, "0")}
-            </button>
-          ) : null}
-        </form>
-        <div className="admin-toolbar-row">
           <button
             type="button"
             className="btn btn-secondary"
@@ -201,7 +190,16 @@ export function PrintTicketsAdmin() {
           >
             {archiveBusy === 2 ? "Собираем архив…" : "Скачать архив: пакет #2 (05001–10000, DB)"}
           </button>
-        </div>
+          {lastRange ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => downloadPdf(lastRange.from, lastRange.to)}
+            >
+              Скачать PDF {String(lastRange.from).padStart(5, "0")}–{String(lastRange.to).padStart(5, "0")}
+            </button>
+          ) : null}
+        </form>
         <p className="admin-hint admin-hint--inline">
           Пачка в одном PDF. Тип — взрослый или детский — печатается на бланке. QR ведёт на регистрацию, этот же код — на входе.
         </p>
