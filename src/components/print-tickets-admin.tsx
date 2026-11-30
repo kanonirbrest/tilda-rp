@@ -101,10 +101,12 @@ export function PrintTicketsAdmin() {
   }
 
   /** Пакеты собираются по одному: каждый архив — отдельный запрос, чтобы не упереться в таймаут сервера. */
-  async function downloadPackageArchive(pkg: 1 | 2) {
+  /** Возвращает false, если в диапазоне пакета ещё нет билетов (пустой пакет — не ошибка). */
+  async function downloadPackageArchive(pkg: 1 | 2): Promise<boolean> {
     const r = await fetch(`/api/admin/print-tickets/archive?package=${pkg}`, {
       credentials: "include",
     });
+    if (r.status === 404) return false;
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as { message?: string };
       throw new Error(j.message || `Не удалось собрать архив пакета #${pkg}`);
@@ -118,17 +120,29 @@ export function PrintTicketsAdmin() {
     a.click();
     a.remove();
     URL.revokeObjectURL(a.href);
+    return true;
   }
 
   async function downloadArchives() {
     setErr("");
     setInfo("");
     try {
+      const downloaded: number[] = [];
+      const empty: number[] = [];
       for (const pkg of [1, 2] as const) {
         setArchiveBusy(pkg);
-        await downloadPackageArchive(pkg);
+        if (await downloadPackageArchive(pkg)) downloaded.push(pkg);
+        else empty.push(pkg);
       }
-      setInfo("Архивы пакетов #1 и #2 сгенерированы и скачаны.");
+      if (downloaded.length === 0) {
+        setInfo("В диапазонах пакетов пока нет билетов — архивы не собраны.");
+      } else {
+        const parts = [`Скачан архив: ${downloaded.map((p) => `пакет #${p}`).join(", ")}.`];
+        if (empty.length > 0) {
+          parts.push(`Пустые (билетов нет): ${empty.map((p) => `#${p}`).join(", ")}.`);
+        }
+        setInfo(parts.join(" "));
+      }
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
