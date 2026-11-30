@@ -35,6 +35,40 @@ function statusLabel(s: PrintRow["status"]): string {
   return "не зарегистрирован";
 }
 
+function padSerial(n: number): string {
+  return String(n).padStart(5, "0");
+}
+
+function issuedInfo(opts: {
+  count: number;
+  from: number;
+  to: number;
+  tier: PrintTicketTier;
+  archiveDownloaded?: boolean;
+}): string {
+  const prefix = opts.tier === "CHILD" ? "DB" : "VB";
+  const typeLabel = opts.tier === "CHILD" ? "детских" : "взрослых";
+  const fromLabel = padSerial(opts.from);
+  const toLabel = padSerial(opts.to);
+  const base = `Создано ${opts.count} ${typeLabel}. Номера ${fromLabel}–${toLabel} (${prefix}${fromLabel}–${prefix}${toLabel}).`;
+  return opts.archiveDownloaded ? `${base} Архив скачан.` : base;
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(a.href);
+}
+
+function filenameFromDisposition(header: string | null, fallback: string): string {
+  const m = /filename="([^"]+)"/.exec(header ?? "");
+  return m?.[1] ?? fallback;
+}
+
 export function PrintTicketsAdmin() {
   const [q, setQ] = useState("");
   const [count, setCount] = useState(50);
@@ -45,9 +79,11 @@ export function PrintTicketsAdmin() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
-  const [archiveBusy, setArchiveBusy] = useState<1 | 2 | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [rangeArchiveBusy, setRangeArchiveBusy] = useState(false);
   const [lastRange, setLastRange] = useState<{ from: number; to: number } | null>(null);
+
+  const busy = loading || archiveBusy || rangeArchiveBusy;
 
   const load = useCallback(async (query: string) => {
     setLoading(true);
@@ -100,13 +136,14 @@ export function PrintTicketsAdmin() {
       if (!r.ok) throw new Error(j.message || "Не удалось создать билеты");
       const from = j.fromSerial ?? 0;
       const to = j.toSerial ?? 0;
-      const prefix = j.tier === "CHILD" ? "DB" : "VB";
-      const typeLabel = j.tier === "CHILD" ? "детских" : "взрослых";
-      const fromLabel = String(from).padStart(5, "0");
-      const toLabel = String(to).padStart(5, "0");
       setLastRange({ from, to });
       setInfo(
-        `Создано ${j.tickets?.length ?? count} ${typeLabel}. Номера ${fromLabel}–${toLabel} (${prefix}${fromLabel}–${prefix}${toLabel}).`,
+        issuedInfo({
+          count: j.tickets?.length ?? count,
+          from,
+          to,
+          tier: j.tier ?? tier,
+        }),
       );
       await load(q);
     } catch (e: unknown) {
@@ -120,49 +157,28 @@ export function PrintTicketsAdmin() {
     window.open(`/api/admin/print-tickets/pdf?from=${from}&to=${to}`, "_blank", "noopener");
   }
 
-  /** Пакеты собираются по одному: каждый архив — отдельный запрос, чтобы не упереться в таймаут сервера. */
-  /** Возвращает false, если в диапазоне пакета ещё нет билетов (пустой пакет — не ошибка). */
-  async function downloadArchive(query: string, fallbackName: string, errorText: string): Promise<boolean> {
-    const r = await fetch(`/api/admin/print-tickets/archive?${query}`, {
-      credentials: "include",
-    });
-    if (r.status === 404) return false;
-    if (!r.ok) {
-      const j = (await r.json().catch(() => ({}))) as { message?: string };
-      throw new Error(j.message || errorText);
-    }
-    const blob = await r.blob();
-    const m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = m?.[1] ?? fallbackName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(a.href);
-    return true;
-  }
-
-  function downloadPackageArchive(pkg: 1 | 2): Promise<boolean> {
-    return downloadArchive(
-      `package=${pkg}`,
-      `print-tickets-package-${pkg}.zip`,
-      `Не удалось собрать архив пакета #${pkg}`,
-    );
-  }
-
-  /** Архив только по последней сгенерированной партии (Excel + PNG с QR). */
+  /** Повторная выгрузка уже созданного диапазона, без новой генерации. */
   async function downloadRangeArchive(from: number, to: number) {
     setErr("");
     setInfo("");
     setRangeArchiveBusy(true);
     try {
-      const ok = await downloadArchive(
-        `from=${from}&to=${to}`,
-        `print-tickets_${from}-${to}.zip`,
-        "Не удалось собрать архив",
+      const r = await fetch(`/api/admin/print-tickets/archive?from=${from}&to=${to}`, {
+        credentials: "include",
+      });
+      if (r.status === 404) {
+        setInfo("В этом диапазоне билетов не найдено.");
+        return;
+      }
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as { message?: string };
+        throw new Error(j.message || "Не удалось собрать архив");
+      }
+      const blob = await r.blob();
+      saveBlob(
+        blob,
+        filenameFromDisposition(r.headers.get("Content-Disposition"), `print-tickets_${from}-${to}.zip`),
       );
-      if (!ok) setInfo("В этом диапазоне билетов не найдено.");
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -170,30 +186,64 @@ export function PrintTicketsAdmin() {
     }
   }
 
-  async function downloadArchives() {
+  /** Создаёт новую пачку (как «Сгенерировать») и сразу скачивает ZIP с Excel + PNG QR. */
+  async function onIssueArchive() {
     setErr("");
     setInfo("");
+    setArchiveBusy(true);
     try {
-      const downloaded: number[] = [];
-      const empty: number[] = [];
-      for (const pkg of [1, 2] as const) {
-        setArchiveBusy(pkg);
-        if (await downloadPackageArchive(pkg)) downloaded.push(pkg);
-        else empty.push(pkg);
-      }
-      if (downloaded.length === 0) {
-        setInfo("В диапазонах пакетов пока нет билетов — архивы не собраны.");
-      } else {
-        const parts = [`Скачан архив: ${downloaded.map((p) => `пакет #${p}`).join(", ")}.`];
-        if (empty.length > 0) {
-          parts.push(`Пустые (билетов нет): ${empty.map((p) => `#${p}`).join(", ")}.`);
+      const r = await fetch("/api/admin/print-tickets/archive", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count, tier }),
+      });
+      const fromHeader = Number.parseInt(r.headers.get("X-Print-From-Serial") ?? "", 10);
+      const toHeader = Number.parseInt(r.headers.get("X-Print-To-Serial") ?? "", 10);
+      const issuedTier: PrintTicketTier =
+        r.headers.get("X-Print-Tier") === "CHILD" ? "CHILD"
+        : r.headers.get("X-Print-Tier") === "ADULT" ? "ADULT"
+        : tier;
+
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as {
+          message?: string;
+          fromSerial?: number;
+          toSerial?: number;
+          tier?: PrintTicketTier;
+        };
+        if (j.fromSerial != null && j.toSerial != null) {
+          setLastRange({ from: j.fromSerial, to: j.toSerial });
+          await load(q);
         }
-        setInfo(parts.join(" "));
+        throw new Error(j.message || "Не удалось создать архив");
       }
+
+      const from = Number.isFinite(fromHeader) ? fromHeader : 0;
+      const to = Number.isFinite(toHeader) ? toHeader : 0;
+      const blob = await r.blob();
+      saveBlob(
+        blob,
+        filenameFromDisposition(
+          r.headers.get("Content-Disposition"),
+          `print-tickets_${padSerial(from)}-${padSerial(to)}.zip`,
+        ),
+      );
+      if (from && to) setLastRange({ from, to });
+      setInfo(
+        issuedInfo({
+          count: from && to ? to - from + 1 : count,
+          from,
+          to,
+          tier: issuedTier,
+          archiveDownloaded: true,
+        }),
+      );
+      await load(q);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setArchiveBusy(null);
+      setArchiveBusy(false);
     }
   }
 
@@ -239,43 +289,43 @@ export function PrintTicketsAdmin() {
               <option value="CHILD">Детский</option>
             </select>
           </label>
-          <button type="submit" className="btn" disabled={loading}>
+          <button type="submit" className="btn" disabled={busy}>
             Сгенерировать
           </button>
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={archiveBusy !== null}
-            onClick={() => void downloadArchives()}
+            disabled={busy}
+            onClick={() => void onIssueArchive()}
           >
-            {archiveBusy !== null ?
-              `Генерируем пакет #${archiveBusy}…`
-            : "Архивы пакетов целиком (#1 и #2)"}
+            {archiveBusy ? "Собираем архив…" : "Сгенерировать архив"}
           </button>
           {lastRange ? (
             <>
               <button
                 type="button"
                 className="btn btn-secondary"
+                disabled={busy}
                 onClick={() => downloadPdf(lastRange.from, lastRange.to)}
               >
-                Скачать PDF {String(lastRange.from).padStart(5, "0")}–{String(lastRange.to).padStart(5, "0")}
+                Скачать PDF {padSerial(lastRange.from)}–{padSerial(lastRange.to)}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={rangeArchiveBusy}
+                disabled={busy}
                 onClick={() => void downloadRangeArchive(lastRange.from, lastRange.to)}
               >
                 {rangeArchiveBusy ?
                   "Собираем архив…"
-                : `Скачать архив ${String(lastRange.from).padStart(5, "0")}–${String(lastRange.to).padStart(5, "0")}`}
+                : `Скачать архив ${padSerial(lastRange.from)}–${padSerial(lastRange.to)}`}
               </button>
             </>
           ) : null}
         </form>
         <p className="admin-hint admin-hint--inline">
-          Взрослые VB00001–VB05000, детские DB05001–DB10000 — нумерация у каждого типа своя: 20 взрослых, следующая взрослая партия с 21. Архив: Excel (номер, серия, код QR) и папка png/ с файлами 00001.png. QR ведёт на регистрацию, этот же код — на входе.
+          Сгенерировать — PDF. Сгенерировать архив — Excel + PNG с QR. Оба создают новые билеты. Взрослые
+          VB00001–VB05000, детские DB05001–DB10000. Повторное скачивание архива той же пачки билеты не создаёт.
         </p>
       </div>
 
