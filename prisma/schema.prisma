@@ -46,7 +46,8 @@ enum TicketSource {
   PRINT
 }
 
-/// Сквозной счётчик порядковых номеров печатных билетов.
+/// Счётчики печатных билетов по пакетам:
+/// id=1 взрослые VB 00001–05000, id=2 детские DB 05001–10000.
 model PrintTicketSeq {
   id   Int @id @default(1)
   next Int @default(1)

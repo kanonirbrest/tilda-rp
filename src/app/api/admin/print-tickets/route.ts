@@ -4,6 +4,7 @@ import { getRequestOrigin } from "@/lib/request-origin";
 import {
   PRINT_TICKET_ISSUE_MAX,
   issuePrintTickets,
+  listPrintTicketPools,
   listPrintTickets,
   PrintTicketError,
 } from "@/lib/print-tickets";
@@ -19,8 +20,11 @@ export async function GET(req: Request) {
   const q = url.searchParams.get("q")?.trim() ?? "";
   const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
   const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
-  const data = await listPrintTickets({ q, limit, offset });
-  return jsonWithCors(req, data);
+  const [data, pools] = await Promise.all([
+    listPrintTickets({ q, limit, offset }),
+    listPrintTicketPools(),
+  ]);
+  return jsonWithCors(req, { ...data, pools });
 }
 
 const issueBody = z.object({

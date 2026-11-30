@@ -30,6 +30,11 @@ export function formatPrintSerial(serial: number): string {
   return String(serial).padStart(5, "0");
 }
 
+/** Серия для бланка и Excel: VB00001, DB05001. */
+export function formatPrintSeriesCode(prefix: string, serial: number): string {
+  return `${prefix}${formatPrintSerial(serial)}`;
+}
+
 /** Верхний регистр, без дефисов/пробелов, I/L→1, O→0, U→V. */
 export function normalizePrintTicketToken(raw: string): string {
   return raw

@@ -2,7 +2,7 @@ import { qrToPng } from "@/lib/qr-png";
 import * as XLSX from "xlsx";
 import { zipSync } from "fflate";
 import { loadPrintTicketsForPdf } from "@/lib/print-tickets";
-import { formatPrintSerial } from "@/lib/print-ticket-token";
+import { PRINT_TICKET_POOL_LIST } from "@/lib/print-ticket-pools";
 
 export type PrintArchivePackage = {
   id: 1 | 2;
@@ -19,37 +19,48 @@ export type PrintArchivePackage = {
  */
 export const PRINT_ARCHIVE_QR_PX = 271;
 
-export const PRINT_ARCHIVE_PACKAGES: readonly PrintArchivePackage[] = [
-  { id: 1, label: "Пакет #1", fromSerial: 1, toSerial: 5000, seriesPrefix: "VB" },
-  { id: 2, label: "Пакет #2", fromSerial: 5001, toSerial: 10000, seriesPrefix: "DB" },
-];
+/** Максимум билетов в архиве по произвольному диапазону (как и для PDF). */
+export const PRINT_ARCHIVE_RANGE_MAX = 1000;
+
+export const PRINT_ARCHIVE_PACKAGES: readonly PrintArchivePackage[] = PRINT_TICKET_POOL_LIST.map((pool) => ({
+  id: pool.id,
+  label: `Пакет #${pool.id}`,
+  fromSerial: pool.fromSerial,
+  toSerial: pool.toSerial,
+  seriesPrefix: pool.seriesPrefix,
+}));
 
 export function getPrintArchivePackage(id: number): PrintArchivePackage | null {
   return PRINT_ARCHIVE_PACKAGES.find((p) => p.id === id) ?? null;
 }
 
 /**
- * ZIP: `package-N.xlsx` (порядковый номер, серия, индивидуальный номер QR)
+ * ZIP по диапазону порядковых номеров: Excel без шапки
+ * (порядковый номер, серия VB/DB, индивидуальный номер QR)
  * и папка `png/` с файлами `00001.png` … по порядковому номеру.
+ * В архив попадают только реально существующие билеты диапазона.
  */
-export async function buildPrintTicketsArchive(pkg: PrintArchivePackage): Promise<{
+export async function buildPrintTicketsArchive(range: {
+  fromSerial: number;
+  toSerial: number;
+  /** Имя листа Excel. */
+  sheetName?: string;
+}): Promise<{
   zip: Uint8Array;
   count: number;
+  fromLabel: string;
+  toLabel: string;
 }> {
   const tickets = await loadPrintTicketsForPdf({
-    fromSerial: pkg.fromSerial,
-    toSerial: pkg.toSerial,
+    fromSerial: range.fromSerial,
+    toSerial: range.toSerial,
   });
 
   const pngs = tickets.map(
     (t) => new Uint8Array(qrToPng(t.qrUrl, { sizePx: PRINT_ARCHIVE_QR_PX })),
   );
 
-  const rows = tickets.map((t) => [
-    t.serialLabel,
-    `${pkg.seriesPrefix}${t.serialLabel}`,
-    t.displayCode,
-  ]);
+  const rows = tickets.map((t) => [t.serialLabel, t.seriesCode, t.displayCode]);
   const ws = XLSX.utils.aoa_to_sheet(rows);
   // Колонки — текст, чтобы Excel не обрезал ведущие нули.
   rows.forEach((_, r) => {
@@ -60,13 +71,14 @@ export async function buildPrintTicketsArchive(pkg: PrintArchivePackage): Promis
   });
   ws["!cols"] = [{ wch: 12 }, { wch: 12 }, { wch: 16 }];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, `Пакет ${pkg.id}`);
+  XLSX.utils.book_append_sheet(wb, ws, range.sheetName ?? "Билеты");
   const xlsx = new Uint8Array(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
 
-  const from = formatPrintSerial(pkg.fromSerial);
-  const to = formatPrintSerial(pkg.toSerial);
+  // Диапазон в именах — по реально найденным билетам, а не по запрошенным границам.
+  const fromLabel = tickets[0]!.serialLabel;
+  const toLabel = tickets[tickets.length - 1]!.serialLabel;
   const files: Record<string, Uint8Array> = {
-    [`package-${pkg.id}_${from}-${to}.xlsx`]: xlsx,
+    [`tickets_${fromLabel}-${toLabel}.xlsx`]: xlsx,
   };
   tickets.forEach((t, i) => {
     files[`png/${t.serialLabel}.png`] = pngs[i]!;
@@ -74,5 +86,14 @@ export async function buildPrintTicketsArchive(pkg: PrintArchivePackage): Promis
 
   // PNG уже сжат, поэтому кладём без повторного сжатия.
   const zip = zipSync(files, { level: 0 });
-  return { zip, count: tickets.length };
+  return { zip, count: tickets.length, fromLabel, toLabel };
+}
+
+/** Архив целого пакета (все созданные билеты его диапазона). */
+export function buildPrintTicketsPackageArchive(pkg: PrintArchivePackage) {
+  return buildPrintTicketsArchive({
+    fromSerial: pkg.fromSerial,
+    toSerial: pkg.toSerial,
+    sheetName: `Пакет ${pkg.id}`,
+  });
 }

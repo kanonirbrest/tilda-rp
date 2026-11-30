@@ -10,12 +10,21 @@ import {
 import {
   createPrintTicketToken,
   formatPrintSerial,
+  formatPrintSeriesCode,
   formatPrintTicketToken,
   PRINT_TICKET_ISSUE_MAX,
   PRINT_TICKET_ISSUE_MIN,
   printTicketQrUrl,
   ticketTokenLookupCandidates,
 } from "@/lib/print-ticket-token";
+import {
+  getPrintTicketPool,
+  nextPrintSerialInPool,
+  PRINT_TICKET_POOL_LIST,
+  printSeriesPrefixForTier,
+  remainingInPrintPool,
+  type PrintTicketPool,
+} from "@/lib/print-ticket-pools";
 
 export { PRINT_TICKET_ISSUE_MAX, PRINT_TICKET_ISSUE_MIN };
 
@@ -62,7 +71,8 @@ export class PrintTicketError extends Error {
       | "NOT_REGISTERED"
       | "ALREADY_REGISTERED"
       | "ALREADY_USED"
-      | "BAD_COUNT",
+      | "BAD_COUNT"
+      | "POOL_EXHAUSTED",
     message: string,
   ) {
     super(message);
@@ -174,6 +184,7 @@ export type IssuedPrintTicket = {
   id: string;
   serial: number;
   serialLabel: string;
+  seriesCode: string;
   publicToken: string;
   displayCode: string;
   qrUrl: string;
@@ -190,11 +201,21 @@ function toIssuedPrintTicket(
     id: t.id,
     serial,
     serialLabel: formatPrintSerial(serial),
+    seriesCode: formatPrintSeriesCode(printSeriesPrefixForTier(tier), serial),
     publicToken: t.publicToken,
     displayCode: formatPrintTicketToken(t.publicToken),
     qrUrl: printTicketQrUrl(baseUrl, t.publicToken),
     tier,
   };
+}
+
+function poolExhaustedMessage(pool: PrintTicketPool, remaining: number, requested: number): string {
+  const from = formatPrintSerial(pool.fromSerial);
+  const to = formatPrintSerial(pool.toSerial);
+  if (remaining <= 0) {
+    return `Диапазон ${pool.label} исчерпан (${pool.seriesPrefix}${from}–${pool.seriesPrefix}${to}).`;
+  }
+  return `В диапазоне ${pool.label} осталось ${remaining} номеров (${pool.seriesPrefix}${from}–${pool.seriesPrefix}${to}), запрошено ${requested}.`;
 }
 
 export async function issuePrintTickets(input: {
@@ -210,21 +231,35 @@ export async function issuePrintTickets(input: {
     );
   }
   const tier = input.tier;
+  const pool = getPrintTicketPool(tier);
   const baseUrl = input.baseUrl ?? getPublicAppBaseUrl();
 
   const tokens = await uniquePrintTokens(n);
 
   const created = await prisma.$transaction(async (tx) => {
     await tx.printTicketSeq.upsert({
-      where: { id: 1 },
-      create: { id: 1, next: 1 },
+      where: { id: pool.id },
+      create: { id: pool.id, next: pool.fromSerial },
       update: {},
     });
-    await tx.$executeRaw(Prisma.sql`SELECT id FROM "PrintTicketSeq" WHERE id = 1 FOR UPDATE`);
-    const seq = await tx.printTicketSeq.findUniqueOrThrow({ where: { id: 1 } });
-    const start = seq.next;
+    await tx.$executeRaw(Prisma.sql`SELECT id FROM "PrintTicketSeq" WHERE id = ${pool.id} FOR UPDATE`);
+    const seq = await tx.printTicketSeq.findUniqueOrThrow({ where: { id: pool.id } });
+    const occupied = await tx.ticket.aggregate({
+      where: { source: "PRINT", serial: { gte: pool.fromSerial, lte: pool.toSerial } },
+      _max: { serial: true },
+    });
+    const start = nextPrintSerialInPool({
+      seqNext: seq.next,
+      occupiedMax: occupied._max.serial,
+      fromSerial: pool.fromSerial,
+    });
+    const remaining = remainingInPrintPool(start, pool.toSerial);
+    if (remaining < n) {
+      throw new PrintTicketError("POOL_EXHAUSTED", poolExhaustedMessage(pool, remaining, n));
+    }
+
     await tx.printTicketSeq.update({
-      where: { id: 1 },
+      where: { id: pool.id },
       data: { next: start + n },
     });
 
@@ -254,10 +289,54 @@ export async function issuePrintTickets(input: {
   };
 }
 
+export type PrintTicketPoolStatus = {
+  tier: PrintTicketTier;
+  seriesPrefix: string;
+  fromSerial: number;
+  toSerial: number;
+  nextSerial: number;
+  nextSerialLabel: string;
+  nextSeriesCode: string;
+  remaining: number;
+};
+
+export async function listPrintTicketPools(): Promise<PrintTicketPoolStatus[]> {
+  const seqs = await prisma.printTicketSeq.findMany();
+  const seqById = new Map(seqs.map((s) => [s.id, s.next]));
+  const occupied = await Promise.all(
+    PRINT_TICKET_POOL_LIST.map((pool) =>
+      prisma.ticket.aggregate({
+        where: { source: "PRINT", serial: { gte: pool.fromSerial, lte: pool.toSerial } },
+        _max: { serial: true },
+      }),
+    ),
+  );
+
+  return PRINT_TICKET_POOL_LIST.map((pool, i) => {
+    const nextSerial = nextPrintSerialInPool({
+      seqNext: seqById.get(pool.id) ?? pool.fromSerial,
+      occupiedMax: occupied[i]!._max.serial,
+      fromSerial: pool.fromSerial,
+    });
+    const remaining = remainingInPrintPool(nextSerial, pool.toSerial);
+    return {
+      tier: pool.tier,
+      seriesPrefix: pool.seriesPrefix,
+      fromSerial: pool.fromSerial,
+      toSerial: pool.toSerial,
+      nextSerial,
+      nextSerialLabel: formatPrintSerial(nextSerial),
+      nextSeriesCode: formatPrintSeriesCode(pool.seriesPrefix, nextSerial),
+      remaining,
+    };
+  });
+}
+
 export type PrintTicketAdminRow = {
   id: string;
   serial: number;
   serialLabel: string;
+  seriesCode: string;
   publicToken: string;
   displayCode: string;
   tier: PrintTicketTier;
@@ -294,6 +373,13 @@ export async function listPrintTickets(opts: {
     // Серийный номер ищем только если запрос целиком из цифр.
     if (/^\d+$/.test(q)) {
       const serialNum = Number.parseInt(q, 10);
+      if (serialNum > 0 && serialNum <= PG_INT_MAX) {
+        or.push({ serial: serialNum });
+      }
+    }
+    const seriesMatch = /^(?:VB|DB)0*(\d+)$/i.exec(q.replace(/[\s-]/g, ""));
+    if (seriesMatch) {
+      const serialNum = Number.parseInt(seriesMatch[1]!, 10);
       if (serialNum > 0 && serialNum <= PG_INT_MAX) {
         or.push({ serial: serialNum });
       }
@@ -340,6 +426,7 @@ export async function listPrintTickets(opts: {
       id: t.id,
       serial: t.serial ?? 0,
       serialLabel: formatPrintSerial(t.serial ?? 0),
+      seriesCode: formatPrintSeriesCode(printSeriesPrefixForTier(tier), t.serial ?? 0),
       publicToken: t.publicToken,
       displayCode: formatPrintTicketToken(t.publicToken),
       tier,
