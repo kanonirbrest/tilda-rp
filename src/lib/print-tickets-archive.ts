@@ -13,6 +13,12 @@ export type PrintArchivePackage = {
   seriesPrefix: string;
 };
 
+/**
+ * Сторона PNG с QR в архиве: зона QR в макете билета «Дом Рождества» (PSD, 300 DPI)
+ * — 271×271 px ≈ 22.9 мм. PNG кладётся в зону 1:1.
+ */
+export const PRINT_ARCHIVE_QR_PX = 271;
+
 export const PRINT_ARCHIVE_PACKAGES: readonly PrintArchivePackage[] = [
   { id: 1, label: "Пакет #1", fromSerial: 1, toSerial: 5000, seriesPrefix: "VB" },
   { id: 2, label: "Пакет #2", fromSerial: 5001, toSerial: 10000, seriesPrefix: "DB" },
@@ -35,7 +41,9 @@ export async function buildPrintTicketsArchive(pkg: PrintArchivePackage): Promis
     toSerial: pkg.toSerial,
   });
 
-  const pngs = tickets.map((t) => new Uint8Array(qrToPng(t.qrUrl)));
+  const pngs = tickets.map(
+    (t) => new Uint8Array(qrToPng(t.qrUrl, { sizePx: PRINT_ARCHIVE_QR_PX })),
+  );
 
   const rows = tickets.map((t) => [
     t.serialLabel,

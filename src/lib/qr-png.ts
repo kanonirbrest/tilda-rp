@@ -28,43 +28,50 @@ function chunk(type: string, data: Uint8Array): Buffer {
 
 /**
  * Быстрый 1-битный чёрно-белый PNG с QR-кодом.
- * @param moduleSize пикселей на модуль, @param quiet ширина тихой зоны в модулях
+ * @param moduleSize пикселей на модуль (если не задан `sizePx`)
+ * @param quiet ширина тихой зоны в модулях
+ * @param sizePx итоговая сторона квадрата в пикселях: модули подбираются под неё,
+ *   остаток добивается белыми полями (QR по центру)
  */
-export function qrToPng(text: string, opts: { moduleSize?: number; quiet?: number } = {}): Buffer {
-  const moduleSize = opts.moduleSize ?? 12;
+export function qrToPng(
+  text: string,
+  opts: { moduleSize?: number; quiet?: number; sizePx?: number } = {},
+): Buffer {
   const quiet = opts.quiet ?? 4;
   const qr = QRCode.create(text, { errorCorrectionLevel: "M" });
   const n = qr.modules.size;
   const data = qr.modules.data;
-  const side = (n + quiet * 2) * moduleSize;
-  const rowBytes = Math.ceil(side / 8);
+  const totalModules = n + quiet * 2;
 
-  // Одна строка пикселей на ряд модулей (1 = белый, 0 = чёрный), затем повторяем moduleSize раз.
-  const raw = Buffer.alloc((rowBytes + 1) * side, 0);
-  let pos = 0;
-  const whiteRow = Buffer.alloc(rowBytes + 1, 0xff);
-  whiteRow[0] = 0;
+  const moduleSize = opts.sizePx
+    ? Math.floor(opts.sizePx / totalModules)
+    : (opts.moduleSize ?? 12);
+  if (moduleSize < 1) {
+    throw new Error(`QR не помещается в ${opts.sizePx} px (модулей: ${totalModules})`);
+  }
+  const qrPx = totalModules * moduleSize;
+  const side = opts.sizePx ?? qrPx;
+  const offset = Math.floor((side - qrPx) / 2);
+  const rowBytes = Math.ceil(side / 8);
+  const rowLen = rowBytes + 1; // байт фильтра + биты строки
+
+  // 1 = белый, 0 = чёрный; по умолчанию всё белое, затем закрашиваем тёмные модули.
+  const raw = Buffer.alloc(rowLen * side, 0xff);
   for (let y = 0; y < side; y++) {
-    const my = Math.floor(y / moduleSize) - quiet;
-    if (my < 0 || my >= n) {
-      whiteRow.copy(raw, pos);
-      pos += rowBytes + 1;
-      continue;
-    }
-    if (y % moduleSize === 0) {
-      // строим первую строку для этого ряда модулей
-      raw[pos] = 0;
-      raw.fill(0xff, pos + 1, pos + 1 + rowBytes);
-      for (let x = 0; x < side; x++) {
-        const mx = Math.floor(x / moduleSize) - quiet;
-        if (mx >= 0 && mx < n && data[my * n + mx]) {
-          raw[pos + 1 + (x >> 3)]! &= ~(0x80 >> (x & 7));
-        }
+    const rowStart = y * rowLen;
+    raw[rowStart] = 0;
+    const qy = y - offset;
+    if (qy < 0) continue;
+    const my = Math.floor(qy / moduleSize) - quiet;
+    if (my < 0 || my >= n) continue;
+    for (let x = 0; x < side; x++) {
+      const qx = x - offset;
+      if (qx < 0) continue;
+      const mx = Math.floor(qx / moduleSize) - quiet;
+      if (mx >= 0 && mx < n && data[my * n + mx]) {
+        raw[rowStart + 1 + (x >> 3)]! &= ~(0x80 >> (x & 7));
       }
-    } else {
-      raw.copy(raw, pos, pos - (rowBytes + 1), pos);
     }
-    pos += rowBytes + 1;
   }
 
   const ihdr = Buffer.alloc(13);
