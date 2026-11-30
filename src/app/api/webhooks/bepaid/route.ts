@@ -137,6 +137,37 @@ function statusCandidatesForLog(body: Record<string, unknown>): Record<string, u
   };
 }
 
+function shortString(value: unknown, max = 200): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, max) : null;
+}
+
+/**
+ * Причина неуспешной оплаты из вебхука bePaid. Текст отказа банка лежит не в `body.message`,
+ * а в `transaction.message` / `transaction.payment.message`. Только безопасные поля:
+ * без номеров карт, имён и контактов покупателя.
+ */
+function failureDetailsForLog(body: Record<string, unknown>): Record<string, unknown> {
+  const transaction = body.transaction as Record<string, unknown> | undefined;
+  const txPayment = transaction?.payment as Record<string, unknown> | undefined;
+  const payment = body.payment as Record<string, unknown> | undefined;
+  const gateway = body.gateway_response as Record<string, unknown> | undefined;
+  const gwPayment = gateway?.payment as Record<string, unknown> | undefined;
+  const orderBlock = body.order as Record<string, unknown> | undefined;
+  const threeDs = transaction?.three_d_secure_verification as Record<string, unknown> | undefined;
+  return {
+    /** Наш Order.id (tracking_id) — чтобы сопоставить запись лога с заказом в базе. */
+    orderId:
+      shortString(orderBlock?.tracking_id) ?? shortString(transaction?.tracking_id) ?? null,
+    transactionType: shortString(transaction?.type, 40),
+    transactionMessage: shortString(transaction?.message),
+    transactionPaymentMessage: shortString(txPayment?.message),
+    topLevelPaymentMessage: shortString(payment?.message),
+    gatewayPaymentMessage: shortString(gwPayment?.message),
+    bodyMessage: shortString(body.message),
+    threeDsPaStatus: shortString(threeDs?.pa_status, 40),
+  };
+}
+
 function isPaidStatus(status: string | undefined): boolean {
   if (!status) return false;
   const s = status.toLowerCase();
@@ -203,6 +234,7 @@ export async function POST(req: Request) {
   if (!isPaidStatus(status)) {
     console.info("[bePaid webhook] статус не «оплачен», пропуск", {
       statusEffective: status,
+      failure: failureDetailsForLog(body),
       statusCandidates: candidates,
       hint:
         "Если оплата в ЛК bePaid успешна, а здесь ignored — пришлите этот блок логов; смотрим расхождение полей статуса.",
