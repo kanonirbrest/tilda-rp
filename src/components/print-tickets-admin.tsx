@@ -35,6 +35,7 @@ export function PrintTicketsAdmin() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
+  const [archiveBusy, setArchiveBusy] = useState<1 | 2 | null>(null);
   const [lastRange, setLastRange] = useState<{ from: number; to: number } | null>(null);
 
   const load = useCallback(async (query: string) => {
@@ -99,6 +100,35 @@ export function PrintTicketsAdmin() {
     window.open(`/api/admin/print-tickets/pdf?from=${from}&to=${to}`, "_blank", "noopener");
   }
 
+  async function downloadArchive(pkg: 1 | 2) {
+    setErr("");
+    setInfo("");
+    setArchiveBusy(pkg);
+    try {
+      const r = await fetch(`/api/admin/print-tickets/archive?package=${pkg}`, {
+        credentials: "include",
+      });
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as { message?: string };
+        throw new Error(j.message || "Не удалось собрать архив");
+      }
+      const blob = await r.blob();
+      const m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = m?.[1] ?? `print-tickets-package-${pkg}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+      setInfo(`Архив пакета #${pkg} скачан.`);
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setArchiveBusy(null);
+    }
+  }
+
   async function cancelReservation(id: string) {
     if (!confirm("Снять бронь? Гость сможет выбрать дату заново, QR не меняется.")) return;
     setErr("");
@@ -154,6 +184,24 @@ export function PrintTicketsAdmin() {
             </button>
           ) : null}
         </form>
+        <div className="admin-toolbar-row">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={archiveBusy !== null}
+            onClick={() => void downloadArchive(1)}
+          >
+            {archiveBusy === 1 ? "Собираем архив…" : "Скачать архив: пакет #1 (00001–05000, VB)"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={archiveBusy !== null}
+            onClick={() => void downloadArchive(2)}
+          >
+            {archiveBusy === 2 ? "Собираем архив…" : "Скачать архив: пакет #2 (05001–10000, DB)"}
+          </button>
+        </div>
         <p className="admin-hint admin-hint--inline">
           Пачка в одном PDF. Тип — взрослый или детский — печатается на бланке. QR ведёт на регистрацию, этот же код — на входе.
         </p>
