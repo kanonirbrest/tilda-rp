@@ -100,28 +100,35 @@ export function PrintTicketsAdmin() {
     window.open(`/api/admin/print-tickets/pdf?from=${from}&to=${to}`, "_blank", "noopener");
   }
 
-  async function downloadArchive(pkg: 1 | 2) {
+  /** Пакеты собираются по одному: каждый архив — отдельный запрос, чтобы не упереться в таймаут сервера. */
+  async function downloadPackageArchive(pkg: 1 | 2) {
+    const r = await fetch(`/api/admin/print-tickets/archive?package=${pkg}`, {
+      credentials: "include",
+    });
+    if (!r.ok) {
+      const j = (await r.json().catch(() => ({}))) as { message?: string };
+      throw new Error(j.message || `Не удалось собрать архив пакета #${pkg}`);
+    }
+    const blob = await r.blob();
+    const m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = m?.[1] ?? `print-tickets-package-${pkg}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function downloadArchives() {
     setErr("");
     setInfo("");
-    setArchiveBusy(pkg);
     try {
-      const r = await fetch(`/api/admin/print-tickets/archive?package=${pkg}`, {
-        credentials: "include",
-      });
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { message?: string };
-        throw new Error(j.message || "Не удалось собрать архив");
+      for (const pkg of [1, 2] as const) {
+        setArchiveBusy(pkg);
+        await downloadPackageArchive(pkg);
       }
-      const blob = await r.blob();
-      const m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "");
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = m?.[1] ?? `print-tickets-package-${pkg}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(a.href);
-      setInfo(`Архив пакета #${pkg} скачан.`);
+      setInfo("Архивы пакетов #1 и #2 сгенерированы и скачаны.");
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -178,17 +185,11 @@ export function PrintTicketsAdmin() {
             type="button"
             className="btn btn-secondary"
             disabled={archiveBusy !== null}
-            onClick={() => void downloadArchive(1)}
+            onClick={() => void downloadArchives()}
           >
-            {archiveBusy === 1 ? "Собираем архив…" : "Скачать архив: пакет #1 (00001–05000, VB)"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={archiveBusy !== null}
-            onClick={() => void downloadArchive(2)}
-          >
-            {archiveBusy === 2 ? "Собираем архив…" : "Скачать архив: пакет #2 (05001–10000, DB)"}
+            {archiveBusy !== null ?
+              `Генерируем пакет #${archiveBusy}…`
+            : "Сгенерировать архивы (пакеты #1 и #2)"}
           </button>
           {lastRange ? (
             <button
