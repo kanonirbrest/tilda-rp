@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GardensSeatSalesEditor } from "@/components/gardens-seat-sales-editor";
 import { VivaldiSeatStaff } from "@/components/vivaldi-seat-staff";
 import { DomRozhdestvaInvite } from "@/components/dom-rozhdestva-invite";
@@ -222,6 +222,43 @@ function salesQuotaCell(quota: number | null, hasUnlimited = false): string {
 
 function salesNumCell(value: number | null): string {
   return value == null ? "—" : String(value);
+}
+
+const SALES_PROMO_SPLIT = " с промокодом ";
+
+type SalesReportTreeItem = { row: SalesReportRow; promos: SalesReportRow[] };
+
+/**
+ * Промокоды Дома Рождества («Взрослый (будний) 40 с промокодом DR-…») складываем под свою категорию,
+ * чтобы их можно было свернуть. Остальные строки остаются как есть.
+ */
+function groupSalesReportRows(rows: SalesReportRow[]): SalesReportTreeItem[] {
+  const tierLabels = new Set(rows.filter((r) => r.kind === "tier").map((r) => r.label));
+  const promosByParent = new Map<string, SalesReportRow[]>();
+  const top: SalesReportRow[] = [];
+
+  for (const row of rows) {
+    const idx = row.kind === "promo" ? row.label.indexOf(SALES_PROMO_SPLIT) : -1;
+    const parent = idx > 0 ? row.label.slice(0, idx) : null;
+    if (parent && tierLabels.has(parent)) {
+      const list = promosByParent.get(parent) ?? [];
+      list.push(row);
+      promosByParent.set(parent, list);
+    } else {
+      top.push(row);
+    }
+  }
+
+  return top.map((row) => ({
+    row,
+    promos: row.kind === "tier" ? (promosByParent.get(row.label) ?? []) : [],
+  }));
+}
+
+/** Название строки промокода в разрезе категории: только код. */
+function salesPromoCodeTitle(label: string): string {
+  const idx = label.indexOf(SALES_PROMO_SPLIT);
+  return `Промокод ${idx > 0 ? label.slice(idx + SALES_PROMO_SPLIT.length) : label}`;
 }
 
 /** Ответ API без report: показываем продажи по типам, остальные столбцы неизвестны. */
@@ -1215,6 +1252,7 @@ export default function AdminDashboard() {
   const [checkInStats, setCheckInStats] = useState<CheckInStatsResponse | null>(null);
   const [salesStats, setSalesStats] = useState<SalesStatsResponse | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [openSalesGroups, setOpenSalesGroups] = useState<Set<string>>(() => new Set());
   const slotsRequestRef = useRef<Promise<SlotsResponse | null> | null>(null);
 
   useEffect(() => {
@@ -1424,6 +1462,20 @@ export default function AdminDashboard() {
       : null,
     [salesStats],
   );
+
+  const salesReportTree = useMemo(
+    () => (salesReport ? groupSalesReportRows(salesReport.rows) : []),
+    [salesReport],
+  );
+
+  const toggleSalesGroup = useCallback((key: string) => {
+    setOpenSalesGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!authed || (tab !== "schedule" && tab !== "stats")) return;
@@ -2996,22 +3048,58 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {salesReport.rows.map((row) => (
-                        <tr
-                          key={row.key}
-                          className={row.kind === "promo" ? "admin-stats-report__promo" : undefined}
-                        >
-                          <td className="admin-stats-row-title">
-                            {row.kind === "promo" && !row.label.includes(" с промокодом ")
-                              ? `Промокод ${row.label}`
-                              : row.label}
-                          </td>
-                          <td className="num">{salesQuotaCell(row.quota)}</td>
-                          <td className="num">{salesNumCell(row.reserved)}</td>
-                          <td className="num">{row.sold}</td>
-                          <td className="num">{salesNumCell(row.refunded)}</td>
-                        </tr>
-                      ))}
+                      {salesReportTree.map(({ row, promos }) => {
+                        const expandable = promos.length > 0;
+                        const open = openSalesGroups.has(row.key);
+                        const cells = (r: SalesReportRow) => (
+                          <>
+                            <td className="num">{salesQuotaCell(r.quota)}</td>
+                            <td className="num">{salesNumCell(r.reserved)}</td>
+                            <td className="num">{r.sold}</td>
+                            <td className="num">{salesNumCell(r.refunded)}</td>
+                          </>
+                        );
+                        return (
+                          <Fragment key={row.key}>
+                            <tr className={row.kind === "promo" ? "admin-stats-report__promo" : undefined}>
+                              <td className="admin-stats-row-title">
+                                {expandable ?
+                                  <button
+                                    type="button"
+                                    className="admin-stats-report__toggle"
+                                    aria-expanded={open}
+                                    onClick={() => toggleSalesGroup(row.key)}
+                                  >
+                                    <span className="admin-stats-report__chevron" aria-hidden>
+                                      {open ? "▾" : "▸"}
+                                    </span>
+                                    {row.label}
+                                    <span className="admin-stats-report__count">
+                                      промокодов: {promos.length}
+                                    </span>
+                                  </button>
+                                : row.kind === "promo" && !row.label.includes(SALES_PROMO_SPLIT) ?
+                                  `Промокод ${row.label}`
+                                : row.label}
+                              </td>
+                              {cells(row)}
+                            </tr>
+                            {expandable && open ?
+                              promos.map((promo) => (
+                                <tr
+                                  key={promo.key}
+                                  className="admin-stats-report__promo admin-stats-report__child"
+                                >
+                                  <td className="admin-stats-row-title">
+                                    {salesPromoCodeTitle(promo.label)}
+                                  </td>
+                                  {cells(promo)}
+                                </tr>
+                              ))
+                            : null}
+                          </Fragment>
+                        );
+                      })}
                       <tr className="admin-stats-report__total">
                         <td className="admin-stats-row-title">Итого билетов</td>
                         <td className="num">

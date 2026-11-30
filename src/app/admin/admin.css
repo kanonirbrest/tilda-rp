@@ -1227,6 +1227,42 @@
   font-weight: 400;
 }
 
+.admin-root .admin-stats-report__child td.admin-stats-row-title {
+  padding-left: 2.5rem;
+}
+
+.admin-root .admin-stats-report__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-root .admin-stats-report__toggle:focus-visible {
+  outline: 2px solid var(--admin-border);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.admin-root .admin-stats-report__chevron {
+  display: inline-block;
+  width: 0.9em;
+  color: var(--admin-muted);
+}
+
+.admin-root .admin-stats-report__count {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--admin-muted);
+}
+
 .admin-root .admin-stats-report__total td {
   border-top: 1px solid var(--admin-border);
   background: var(--admin-surface);
