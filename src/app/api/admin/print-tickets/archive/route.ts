@@ -3,11 +3,13 @@ import { adminCorsHeaders, jsonWithCors, requireAdmin } from "@/lib/admin-api";
 import { getRequestOrigin } from "@/lib/request-origin";
 import {
   issuePrintTickets,
+  previewPrintTickets,
   PRINT_TICKET_ISSUE_MAX,
   PrintTicketError,
 } from "@/lib/print-tickets";
 import {
   buildPrintTicketsArchive,
+  buildPrintTicketsArchiveFromTickets,
   buildPrintTicketsPackageArchive,
   getPrintArchivePackage,
   PRINT_ARCHIVE_RANGE_MAX,
@@ -19,6 +21,7 @@ export const maxDuration = 300;
 const issueBody = z.object({
   count: z.number().int().min(1).max(PRINT_TICKET_ISSUE_MAX),
   tier: z.enum(["ADULT", "CHILD"]),
+  test: z.boolean().optional(),
 });
 
 function zipHeaders(req: Request, extra?: Record<string, string>): Record<string, string> {
@@ -26,7 +29,8 @@ function zipHeaders(req: Request, extra?: Record<string, string>): Record<string
     ...adminCorsHeaders(req),
     "Content-Type": "application/zip",
     "Cache-Control": "private, no-store",
-    "Access-Control-Expose-Headers": "Content-Disposition, X-Print-From-Serial, X-Print-To-Serial, X-Print-Tier",
+    "Access-Control-Expose-Headers":
+      "Content-Disposition, X-Print-From-Serial, X-Print-To-Serial, X-Print-Tier, X-Print-Test",
     ...extra,
   };
 }
@@ -94,7 +98,8 @@ export async function GET(req: Request) {
 }
 
 /**
- * POST { count, tier } — создать пачку (как «Сгенерировать») и сразу отдать ZIP с Excel + PNG QR.
+ * POST { count, tier } — создать пачку и сразу отдать ZIP с Excel + PNG QR.
+ * POST { count, tier, test: true } — тот же ZIP без записи билетов и без сдвига счётчика.
  */
 export async function POST(req: Request) {
   const deny = await requireAdmin(req);
@@ -118,8 +123,31 @@ export async function POST(req: Request) {
     );
   }
 
+  const testOnly = parsed.data.test === true;
   let issued: Awaited<ReturnType<typeof issuePrintTickets>> | null = null;
   try {
+    if (testOnly) {
+      const preview = await previewPrintTickets({
+        count: parsed.data.count,
+        tier: parsed.data.tier,
+        baseUrl: getRequestOrigin(req),
+      });
+      const result = await buildPrintTicketsArchiveFromTickets(preview.tickets);
+      const name = `print-tickets-test_${result.fromLabel}-${result.toLabel}.zip`;
+      return new Response(Buffer.from(result.zip), {
+        status: 200,
+        headers: {
+          ...zipHeaders(req, {
+            "X-Print-From-Serial": String(preview.fromSerial),
+            "X-Print-To-Serial": String(preview.toSerial),
+            "X-Print-Tier": preview.tier,
+            "X-Print-Test": "1",
+          }),
+          "Content-Disposition": `attachment; filename="${name}"`,
+        },
+      });
+    }
+
     issued = await issuePrintTickets({
       count: parsed.data.count,
       tier: parsed.data.tier,
@@ -162,6 +190,13 @@ export async function POST(req: Request) {
       );
     }
     console.error("[print-ticket] archive-issue", err);
+    if (testOnly) {
+      return jsonWithCors(
+        req,
+        { error: "ARCHIVE_FAILED", message: "Не удалось собрать тестовый архив. В базу ничего не записано." },
+        { status: 503 },
+      );
+    }
     return jsonWithCors(req, { error: "ISSUE_FAILED", message: "Не удалось создать билеты." }, { status: 500 });
   }
 }

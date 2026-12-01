@@ -1,7 +1,7 @@
 import { qrToPng } from "@/lib/qr-png";
 import * as XLSX from "xlsx";
 import { zipSync } from "fflate";
-import { loadPrintTicketsForPdf } from "@/lib/print-tickets";
+import { loadPrintTicketsForPdf, PrintTicketError, type IssuedPrintTicket } from "@/lib/print-tickets";
 import { PRINT_TICKET_POOL_LIST } from "@/lib/print-ticket-pools";
 
 export type PrintArchivePackage = {
@@ -34,6 +34,52 @@ export function getPrintArchivePackage(id: number): PrintArchivePackage | null {
   return PRINT_ARCHIVE_PACKAGES.find((p) => p.id === id) ?? null;
 }
 
+export async function buildPrintTicketsArchiveFromTickets(
+  tickets: IssuedPrintTicket[],
+  sheetName?: string,
+): Promise<{
+  zip: Uint8Array;
+  count: number;
+  fromLabel: string;
+  toLabel: string;
+}> {
+  if (tickets.length === 0) {
+    throw new PrintTicketError("NOT_FOUND", "Печатные билеты в этом диапазоне не найдены.");
+  }
+
+  const pngs = tickets.map(
+    (t) => new Uint8Array(qrToPng(t.qrUrl, { sizePx: PRINT_ARCHIVE_QR_PX })),
+  );
+
+  const rows = tickets.map((t) => [t.serialLabel, t.seriesCode, t.displayCode]);
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  // Колонки — текст, чтобы Excel не обрезал ведущие нули.
+  rows.forEach((_, r) => {
+    for (let c = 0; c < 3; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (cell) cell.t = "s";
+    }
+  });
+  ws["!cols"] = [{ wch: 12 }, { wch: 12 }, { wch: 16 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName ?? "Билеты");
+  const xlsx = new Uint8Array(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
+
+  // Диапазон в именах — по реально найденным билетам, а не по запрошенным границам.
+  const fromLabel = tickets[0]!.serialLabel;
+  const toLabel = tickets[tickets.length - 1]!.serialLabel;
+  const files: Record<string, Uint8Array> = {
+    [`tickets_${fromLabel}-${toLabel}.xlsx`]: xlsx,
+  };
+  tickets.forEach((t, i) => {
+    files[`png/${t.serialLabel}.png`] = pngs[i]!;
+  });
+
+  // PNG уже сжат, поэтому кладём без повторного сжатия.
+  const zip = zipSync(files, { level: 0 });
+  return { zip, count: tickets.length, fromLabel, toLabel };
+}
+
 /**
  * ZIP по диапазону порядковых номеров: Excel без шапки
  * (порядковый номер, серия VB/DB, индивидуальный номер QR)
@@ -55,38 +101,7 @@ export async function buildPrintTicketsArchive(range: {
     fromSerial: range.fromSerial,
     toSerial: range.toSerial,
   });
-
-  const pngs = tickets.map(
-    (t) => new Uint8Array(qrToPng(t.qrUrl, { sizePx: PRINT_ARCHIVE_QR_PX })),
-  );
-
-  const rows = tickets.map((t) => [t.serialLabel, t.seriesCode, t.displayCode]);
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  // Колонки — текст, чтобы Excel не обрезал ведущие нули.
-  rows.forEach((_, r) => {
-    for (let c = 0; c < 3; c++) {
-      const cell = ws[XLSX.utils.encode_cell({ r, c })];
-      if (cell) cell.t = "s";
-    }
-  });
-  ws["!cols"] = [{ wch: 12 }, { wch: 12 }, { wch: 16 }];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, range.sheetName ?? "Билеты");
-  const xlsx = new Uint8Array(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
-
-  // Диапазон в именах — по реально найденным билетам, а не по запрошенным границам.
-  const fromLabel = tickets[0]!.serialLabel;
-  const toLabel = tickets[tickets.length - 1]!.serialLabel;
-  const files: Record<string, Uint8Array> = {
-    [`tickets_${fromLabel}-${toLabel}.xlsx`]: xlsx,
-  };
-  tickets.forEach((t, i) => {
-    files[`png/${t.serialLabel}.png`] = pngs[i]!;
-  });
-
-  // PNG уже сжат, поэтому кладём без повторного сжатия.
-  const zip = zipSync(files, { level: 0 });
-  return { zip, count: tickets.length, fromLabel, toLabel };
+  return buildPrintTicketsArchiveFromTickets(tickets, range.sheetName);
 }
 
 /** Архив целого пакета (все созданные билеты его диапазона). */

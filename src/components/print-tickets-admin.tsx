@@ -44,6 +44,7 @@ function issuedInfo(opts: {
   from: number;
   to: number;
   tier: PrintTicketTier;
+  test?: boolean;
   archiveDownloaded?: boolean;
 }): string {
   const prefix = opts.tier === "CHILD" ? "DB" : "VB";
@@ -51,6 +52,9 @@ function issuedInfo(opts: {
   const fromLabel = padSerial(opts.from);
   const toLabel = padSerial(opts.to);
   const base = `Создано ${opts.count} ${typeLabel}. Номера ${fromLabel}–${toLabel} (${prefix}${fromLabel}–${prefix}${toLabel}).`;
+  if (opts.test) {
+    return `Тестовый файл на ${opts.count} ${typeLabel}, номера ${fromLabel}–${toLabel}. В базу не записан, номера не заняты.`;
+  }
   return opts.archiveDownloaded ? `${base} Архив скачан.` : base;
 }
 
@@ -73,6 +77,7 @@ export function PrintTicketsAdmin() {
   const [q, setQ] = useState("");
   const [count, setCount] = useState(50);
   const [tier, setTier] = useState<PrintTicketTier>("ADULT");
+  const [testExport, setTestExport] = useState(false);
   const [rows, setRows] = useState<PrintRow[]>([]);
   const [total, setTotal] = useState(0);
   const [pools, setPools] = useState<PrintPool[]>([]);
@@ -120,6 +125,39 @@ export function PrintTicketsAdmin() {
     setInfo("");
     setLoading(true);
     try {
+      if (testExport) {
+        const r = await fetch("/api/admin/print-tickets/pdf", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ count, tier, test: true }),
+        });
+        if (!r.ok) {
+          const j = (await r.json().catch(() => ({}))) as { message?: string };
+          throw new Error(j.message || "Не удалось собрать тестовый PDF");
+        }
+        const from = Number.parseInt(r.headers.get("X-Print-From-Serial") ?? "", 10);
+        const to = Number.parseInt(r.headers.get("X-Print-To-Serial") ?? "", 10);
+        const blob = await r.blob();
+        saveBlob(
+          blob,
+          filenameFromDisposition(
+            r.headers.get("Content-Disposition"),
+            `print-tickets-test-${padSerial(from)}-${padSerial(to)}.pdf`,
+          ),
+        );
+        setInfo(
+          issuedInfo({
+            count: from && to ? to - from + 1 : count,
+            from,
+            to,
+            tier,
+            test: true,
+          }),
+        );
+        return;
+      }
+
       const r = await fetch("/api/admin/print-tickets", {
         method: "POST",
         credentials: "include",
@@ -196,7 +234,7 @@ export function PrintTicketsAdmin() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count, tier }),
+        body: JSON.stringify({ count, tier, test: testExport }),
       });
       const fromHeader = Number.parseInt(r.headers.get("X-Print-From-Serial") ?? "", 10);
       const toHeader = Number.parseInt(r.headers.get("X-Print-To-Serial") ?? "", 10);
@@ -221,25 +259,29 @@ export function PrintTicketsAdmin() {
 
       const from = Number.isFinite(fromHeader) ? fromHeader : 0;
       const to = Number.isFinite(toHeader) ? toHeader : 0;
+      const testFile = r.headers.get("X-Print-Test") === "1";
       const blob = await r.blob();
       saveBlob(
         blob,
         filenameFromDisposition(
           r.headers.get("Content-Disposition"),
-          `print-tickets_${padSerial(from)}-${padSerial(to)}.zip`,
+          testFile ?
+            `print-tickets-test_${padSerial(from)}-${padSerial(to)}.zip`
+          : `print-tickets_${padSerial(from)}-${padSerial(to)}.zip`,
         ),
       );
-      if (from && to) setLastRange({ from, to });
+      if (!testFile && from && to) setLastRange({ from, to });
       setInfo(
         issuedInfo({
           count: from && to ? to - from + 1 : count,
           from,
           to,
           tier: issuedTier,
+          test: testFile,
           archiveDownloaded: true,
         }),
       );
-      await load(q);
+      if (!testFile) await load(q);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -289,6 +331,14 @@ export function PrintTicketsAdmin() {
               <option value="CHILD">Детский</option>
             </select>
           </label>
+          <label className="admin-check">
+            <input
+              type="checkbox"
+              checked={testExport}
+              onChange={(e) => setTestExport(e.target.checked)}
+            />
+            Тестовая выгрузка
+          </label>
           <button type="submit" className="btn" disabled={busy}>
             Сгенерировать
           </button>
@@ -324,8 +374,10 @@ export function PrintTicketsAdmin() {
           ) : null}
         </form>
         <p className="admin-hint admin-hint--inline">
-          Сгенерировать — PDF. Сгенерировать архив — Excel + PNG с QR. Оба создают новые билеты. Взрослые
-          VB00001–VB05000, детские DB05001–DB10000. Повторное скачивание архива той же пачки билеты не создаёт.
+          Сгенерировать — PDF. Сгенерировать архив — Excel + PNG с QR. Оба создают новые билеты. Галочка
+          «Тестовая выгрузка» только скачивает файл: билеты в базу не пишутся и номера не занимаются. QR из такого
+          файла не откроет билет. Взрослые VB00001–VB05000, детские DB05001–DB10000. Повторное скачивание архива
+          той же пачки билеты не создаёт.
         </p>
       </div>
 

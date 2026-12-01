@@ -289,6 +289,59 @@ export async function issuePrintTickets(input: {
   };
 }
 
+/**
+ * Пачка «как при генерации», но без записи в базу и без сдвига счётчика.
+ * Номера совпадают со следующими свободными и будут выданы заново при настоящей генерации.
+ */
+export async function previewPrintTickets(input: {
+  count: number;
+  tier: PrintTicketTier;
+  baseUrl?: string;
+}): Promise<{ tickets: IssuedPrintTicket[]; fromSerial: number; toSerial: number; tier: PrintTicketTier }> {
+  const n = Math.floor(input.count);
+  if (!Number.isFinite(n) || n < PRINT_TICKET_ISSUE_MIN || n > PRINT_TICKET_ISSUE_MAX) {
+    throw new PrintTicketError(
+      "BAD_COUNT",
+      `Укажите количество от ${PRINT_TICKET_ISSUE_MIN} до ${PRINT_TICKET_ISSUE_MAX}.`,
+    );
+  }
+  const tier = input.tier;
+  const pool = getPrintTicketPool(tier);
+  const baseUrl = input.baseUrl ?? getPublicAppBaseUrl();
+
+  const [seq, occupied] = await Promise.all([
+    prisma.printTicketSeq.findUnique({ where: { id: pool.id } }),
+    prisma.ticket.aggregate({
+      where: { source: "PRINT", serial: { gte: pool.fromSerial, lte: pool.toSerial } },
+      _max: { serial: true },
+    }),
+  ]);
+  const start = nextPrintSerialInPool({
+    seqNext: seq?.next ?? pool.fromSerial,
+    occupiedMax: occupied._max.serial,
+    fromSerial: pool.fromSerial,
+  });
+  const remaining = remainingInPrintPool(start, pool.toSerial);
+  if (remaining < n) {
+    throw new PrintTicketError("POOL_EXHAUSTED", poolExhaustedMessage(pool, remaining, n));
+  }
+
+  const tokens = await uniquePrintTokens(n);
+  const tickets = tokens.map((publicToken, i) =>
+    toIssuedPrintTicket(
+      { id: `preview-${start + i}`, serial: start + i, publicToken, tier },
+      baseUrl,
+    ),
+  );
+
+  return {
+    tickets,
+    fromSerial: start,
+    toSerial: start + n - 1,
+    tier,
+  };
+}
+
 export type PrintTicketPoolStatus = {
   tier: PrintTicketTier;
   seriesPrefix: string;
