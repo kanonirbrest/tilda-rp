@@ -340,7 +340,7 @@ export function PrintTicketsAdmin() {
             Тестовая выгрузка
           </label>
           <button type="submit" className="btn" disabled={busy}>
-            Сгенерировать
+            Сгенерировать билеты
           </button>
           <button
             type="button"
@@ -374,7 +374,7 @@ export function PrintTicketsAdmin() {
           ) : null}
         </form>
         <p className="admin-hint admin-hint--inline">
-          Сгенерировать — PDF. Сгенерировать архив — Excel + PNG с QR. Оба создают новые билеты. Галочка
+          Сгенерировать билеты — PDF. Сгенерировать архив — Excel + PNG с QR. Оба создают новые билеты. Галочка
           «Тестовая выгрузка» только скачивает файл: билеты в базу не пишутся и номера не занимаются. QR из такого
           файла не откроет билет. Взрослые VB00001–VB05000, детские DB05001–DB10000. Повторное скачивание архива
           той же пачки билеты не создаёт.
