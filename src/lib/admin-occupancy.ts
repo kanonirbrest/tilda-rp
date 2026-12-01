@@ -1,0 +1,241 @@
+import { prisma } from "@/lib/prisma";
+import {
+  dateKeyInTz,
+  getExhibitionTimezone,
+  timeKeyInTz,
+  wallDayUtcRange,
+} from "@/lib/exhibition-time";
+import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
+import {
+  getTicketproConfig,
+  getTicketproEventStat,
+  TicketproError,
+} from "@/lib/ticketpro";
+
+/** Сколько дней назад показывать в выборе дат. */
+const DAYS_BACK = 7;
+
+/**
+ * Ticketpro по сеансу.
+ * ok — данные получены. unmapped — у сеанса не задан ticketproEventId.
+ * unavailable — не настроено или Ticketpro не ответил; колонки показываются как «н/д».
+ */
+export type TicketproSlotStats =
+  | {
+      status: "ok";
+      /** Проданные билеты по данным Ticketpro. В занятость входит. */
+      sold: number;
+      /** Свободные места по данным Ticketpro. Для сверки с нашим остатком. */
+      freeCount: number;
+    }
+  | { status: "unmapped" }
+  | { status: "unavailable"; reason: "not_configured" | "error" };
+
+export type OccupancySlot = {
+  slotId: string;
+  title: string;
+  timeKey: string;
+  /** null — лимит не задан. */
+  capacity: number | null;
+  /** Безнал: печатные QR, зарегистрированные на сеанс и оплаченные. */
+  printRegistered: number;
+  /** Билеты, купленные через сайт (оплаченные, без возвратов). */
+  sold: number;
+  /** Пригласительные, выданные без оплаты. */
+  invites: number;
+  /** Ticketpro. */
+  ticketpro: TicketproSlotStats;
+  /** Занято = безнал QR + купленные + пригласительные + Ticketpro sold. Безнал Ticketpro пока не учитывается. */
+  taken: number;
+  /** null — лимит не задан. */
+  free: number | null;
+  /** Неоплаченные заказы (PENDING) у нас. В занятость не входят. */
+  unpaid: number;
+  ticketproEventId: string | null;
+};
+
+export type OccupancyTotals = {
+  /** null — хотя бы у одного сеанса лимит не задан. */
+  capacity: number | null;
+  taken: number;
+  /** null — как capacity. */
+  free: number | null;
+  printRegistered: number;
+  sold: number;
+  invites: number;
+  unpaid: number;
+  ticketproSold: number;
+  /** true — по части сеансов Ticketpro не получен, итог занятости неполный. */
+  ticketproIncomplete: boolean;
+};
+
+export type OccupancyResponse = {
+  timezone: string;
+  date: string;
+  /** Календарные дни с сеансами Дома Рождества (от недавнего прошлого вперёд). */
+  days: string[];
+  slots: OccupancySlot[];
+  totals: OccupancyTotals;
+};
+
+function emptyTotals(): OccupancyTotals {
+  return {
+    capacity: 0,
+    taken: 0,
+    free: 0,
+    printRegistered: 0,
+    sold: 0,
+    invites: 0,
+    unpaid: 0,
+    ticketproSold: 0,
+    ticketproIncomplete: false,
+  };
+}
+
+/** Дни с активными сеансами Дома Рождества, начиная с DAYS_BACK дней назад. */
+export async function listDomRozhdestvaOccupancyDays(tz: string, now = new Date()): Promise<string[]> {
+  const fromKey = dateKeyInTz(new Date(now.getTime() - DAYS_BACK * 86_400_000), tz);
+  const slots = await prisma.slot.findMany({
+    where: { kind: DOM_ROZHDESTVA_SLOT_KIND, active: true },
+    select: { startsAt: true },
+  });
+  const keys = new Set<string>();
+  for (const s of slots) {
+    const dk = dateKeyInTz(s.startsAt, tz);
+    if (dk >= fromKey) keys.add(dk);
+  }
+  return [...keys].sort();
+}
+
+/** Выбор дня по умолчанию: сегодня, иначе ближайший будущий день, иначе последний. */
+function defaultDate(days: string[], todayKey: string): string {
+  if (days.includes(todayKey)) return todayKey;
+  return days.find((d) => d >= todayKey) ?? days[days.length - 1] ?? todayKey;
+}
+
+/** Статистика Ticketpro по сеансу. Ошибка не роняет страницу: сеанс получает unavailable. */
+async function loadTicketproSlot(eventId: string | null): Promise<TicketproSlotStats> {
+  if (!eventId) return { status: "unmapped" };
+  if (!getTicketproConfig()) return { status: "unavailable", reason: "not_configured" };
+  try {
+    const st = await getTicketproEventStat(eventId);
+    return {
+      status: "ok",
+      sold: st.soldCount,
+      freeCount: st.freeCount,
+    };
+  } catch (err) {
+    // В лог только код ошибки: без URL, логина и session id.
+    console.error("[occupancy] ticketpro", err instanceof TicketproError ? err.code : "UNKNOWN");
+    return { status: "unavailable", reason: "error" };
+  }
+}
+
+/**
+ * Загрузка сеансов Дома Рождества за календарный день.
+ * Возвраты (refundedAt) и заказы REFUNDED/CANCELLED/FAILED не учитываются.
+ */
+export async function getDomRozhdestvaOccupancy(
+  dateRaw: string | null,
+  now = new Date(),
+): Promise<OccupancyResponse | null> {
+  const tz = getExhibitionTimezone();
+  const days = await listDomRozhdestvaOccupancyDays(tz, now);
+  const date = dateRaw ?? defaultDate(days, dateKeyInTz(now, tz));
+
+  const range = wallDayUtcRange(date, tz);
+  if (!range) return null;
+
+  const slots = await prisma.slot.findMany({
+    where: {
+      kind: DOM_ROZHDESTVA_SLOT_KIND,
+      active: true,
+      startsAt: { gte: range.start, lte: range.end },
+    },
+    orderBy: { startsAt: "asc" },
+    select: {
+      id: true,
+      title: true,
+      startsAt: true,
+      capacity: true,
+      ticketproEventId: true,
+    },
+  });
+
+  const ids = slots.map((s) => s.id);
+  const bySlot = new Map<string, { printRegistered: number; sold: number; invites: number; unpaid: number }>();
+  for (const id of ids) bySlot.set(id, { printRegistered: 0, sold: 0, invites: 0, unpaid: 0 });
+
+  if (ids.length > 0) {
+    const tickets = await prisma.ticket.findMany({
+      where: {
+        refundedAt: null,
+        order: {
+          slotId: { in: ids },
+          status: { in: ["PAID", "PENDING"] },
+        },
+      },
+      select: {
+        source: true,
+        order: { select: { slotId: true, status: true, complimentary: true } },
+      },
+    });
+
+    for (const t of tickets) {
+      if (!t.order) continue;
+      const acc = bySlot.get(t.order.slotId);
+      if (!acc) continue;
+      if (t.order.status === "PENDING") {
+        acc.unpaid += 1;
+      } else if (t.source === "PRINT") {
+        // Печатный QR регистрируется на сеанс через заказ на 0 ₽ с complimentary — это безнал, не пригласительный.
+        acc.printRegistered += 1;
+      } else if (t.order.complimentary) {
+        acc.invites += 1;
+      } else {
+        acc.sold += 1;
+      }
+    }
+  }
+
+  const tpStats = await Promise.all(slots.map((s) => loadTicketproSlot(s.ticketproEventId)));
+
+  const totals = emptyTotals();
+  const capacityUnlimited = slots.some((s) => s.capacity == null);
+  const rows: OccupancySlot[] = slots.map((s, i) => {
+    const acc = bySlot.get(s.id)!;
+    const tp = tpStats[i]!;
+    const tpSold = tp.status === "ok" ? tp.sold : 0;
+    const taken = acc.printRegistered + acc.sold + acc.invites + tpSold;
+    const free = s.capacity == null ? null : Math.max(0, s.capacity - taken);
+
+    totals.taken += taken;
+    totals.printRegistered += acc.printRegistered;
+    totals.sold += acc.sold;
+    totals.invites += acc.invites;
+    totals.unpaid += acc.unpaid;
+    totals.ticketproSold += tpSold;
+    if (tp.status !== "ok") totals.ticketproIncomplete = true;
+    if (s.capacity != null) totals.capacity = (totals.capacity ?? 0) + s.capacity;
+
+    return {
+      slotId: s.id,
+      title: s.title,
+      timeKey: timeKeyInTz(s.startsAt, tz),
+      capacity: s.capacity,
+      printRegistered: acc.printRegistered,
+      sold: acc.sold,
+      invites: acc.invites,
+      ticketpro: tp,
+      taken,
+      free,
+      unpaid: acc.unpaid,
+      ticketproEventId: s.ticketproEventId,
+    };
+  });
+
+  totals.capacity = capacityUnlimited ? null : (totals.capacity ?? 0);
+  totals.free = totals.capacity == null ? null : Math.max(0, totals.capacity - totals.taken);
+
+  return { timezone: tz, date, days, slots: rows, totals };
+}

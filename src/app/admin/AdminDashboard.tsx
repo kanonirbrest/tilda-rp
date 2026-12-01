@@ -46,6 +46,7 @@ type SlotRow = {
   currency: string;
   active: boolean;
   registrationOpen: boolean;
+  ticketproEventId: string | null;
 };
 
 type SlotsResponse = { timezone: string; slots: SlotRow[] };
@@ -2006,6 +2007,10 @@ export default function AdminDashboard() {
         patch.startsAt = startsUtc.toISOString();
       }
       patch.capacity = capRaw === "" ? null : Number.parseInt(capRaw, 10);
+      const ticketproEl = form.elements.namedItem("ticketproEventId");
+      if (ticketproEl instanceof HTMLInputElement) {
+        patch.ticketproEventId = ticketproEl.value.trim() || null;
+      }
       await apiFetch(`/api/admin/slots/${encodeURIComponent(slotId)}`, {
         method: "PATCH",
         body: JSON.stringify(patch),
@@ -2253,6 +2258,9 @@ export default function AdminDashboard() {
               ))}
             </div>
           </details>
+          <a className="btn-ghost" href="/admin/occupancy">
+            Загрузка
+          </a>
           <button type="button" className="btn-ghost" onClick={() => void logout()}>
             Выйти
           </button>
@@ -3954,6 +3962,20 @@ export default function AdminDashboard() {
                     ) : null}
                   </div>
                 </div>
+                {s.kind === DOM_ROZHDESTVA_SLOT_KIND ? (
+                  <div className="admin-row admin-row--modal">
+                    <div className="admin-field admin-field--grow">
+                      <label htmlFor="edit-slot-ticketpro">ID мероприятия в Ticketpro</label>
+                      <input
+                        id="edit-slot-ticketpro"
+                        name="ticketproEventId"
+                        type="text"
+                        placeholder="ID из кабинета Ticketpro"
+                        defaultValue={s.ticketproEventId ?? ""}
+                      />
+                    </div>
+                  </div>
+                ) : null}
                 <div className="admin-modal-actions admin-modal-actions--split">
                   <button
                     type="button"

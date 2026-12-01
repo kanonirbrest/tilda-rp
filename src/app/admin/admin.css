@@ -1392,3 +1392,144 @@
   background: #0f1115;
   padding: 0.5rem;
 }
+
+/* Загрузка сеансов Дома Рождества (/admin/occupancy) */
+.admin-root .occ-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.admin-root .occ-totals .admin-stats-kpi__card--primary {
+  grid-column: span 2;
+}
+
+.admin-root .occ-card--muted {
+  opacity: 0.75;
+}
+
+.admin-root .occ-kpi-small {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-root .occ-kpi-of {
+  font-size: 1rem;
+  color: var(--admin-muted);
+  font-weight: 500;
+}
+
+.admin-root .occ-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--admin-surface2);
+  border: 1px solid var(--admin-border);
+  overflow: hidden;
+  min-width: 90px;
+}
+
+.admin-root .occ-bar--wide {
+  margin-top: 0.6rem;
+  height: 10px;
+}
+
+.admin-root .occ-bar__fill {
+  height: 100%;
+  background: var(--admin-accent);
+  transition: width 0.3s ease;
+}
+
+.admin-root .occ-bar__fill--warn {
+  background: #e0b84a;
+}
+
+.admin-root .occ-bar__fill--danger,
+.admin-root .occ-bar__fill--full {
+  background: var(--admin-danger);
+}
+
+.admin-root .occ-fill {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-root .occ-fill .occ-bar {
+  flex: 1;
+}
+
+.admin-root .occ-pct,
+.admin-root .occ-of {
+  font-size: 0.75rem;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-root .occ-table-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-root .occ-cell--muted {
+  color: var(--admin-muted);
+}
+
+.admin-root .occ-row--full td {
+  background: rgba(248, 113, 113, 0.05);
+}
+
+.admin-root .occ-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--admin-danger);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+}
+
+@media (max-width: 720px) {
+  .admin-root .occ-table-wrap {
+    overflow: visible;
+  }
+
+  .admin-root .occ-table thead {
+    display: none;
+  }
+
+  .admin-root .occ-table,
+  .admin-root .occ-table tbody {
+    display: block;
+  }
+
+  .admin-root .occ-table tr {
+    display: block;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    margin-bottom: 0.6rem;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .admin-root .occ-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    border: 0;
+    padding: 0.3rem 0;
+  }
+
+  .admin-root .occ-table td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    color: var(--admin-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .admin-root .occ-table td .occ-fill {
+    flex: 1;
+    justify-content: flex-end;
+  }
+}

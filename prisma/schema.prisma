@@ -21,6 +21,8 @@ model Slot {
   priceConcessionCents Int?
   /// Максимум мест на сеанс (все типы билетов вместе). null = без лимита.
   capacity   Int?
+  /// ID мероприятия в Ticketpro для статистики загрузки. Заполняется вручную в админке (Дом Рождества).
+  ticketproEventId String?
   /// Печатные билеты могут регистрироваться на этот сеанс. false — слот только в онлайн-продаже.
   registrationOpen Boolean @default(true)
   currency   String   @default("BYN")
