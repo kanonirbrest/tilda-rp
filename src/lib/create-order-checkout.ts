@@ -206,6 +206,13 @@ export async function createOrderCheckout(
       return o.id;
     });
 
+    if (!skipPayment && chargedAmountCents > 0) {
+      // Прогреваем Chromium, пока покупатель на bePaid, чтобы PDF после оплаты не ждал холодного старта.
+      void import("@/lib/ticket-pdf-playwright")
+        .then((m) => m.warmupChromium())
+        .catch((err) => console.error("[checkout] warmup chromium", err));
+    }
+
     if (skipPayment || chargedAmountCents === 0) {
       await fulfillPaidOrder(orderId);
       return {
