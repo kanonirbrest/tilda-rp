@@ -39,30 +39,83 @@ function resolvePlaywrightMaxConcurrent(): number {
 
 const pdfRenderSemaphore = new PdfRenderSemaphore(resolvePlaywrightMaxConcurrent());
 
+function resolveIdleCloseMs(): number {
+  const raw = process.env.TICKET_PDF_IDLE_CLOSE_MS?.trim();
+  const fallback = 60_000;
+  if (!raw) return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.floor(n));
+}
+
+const BROWSER_IDLE_CLOSE_MS = resolveIdleCloseMs();
+
 let browserSingleton: Browser | null = null;
+let browserLaunchPromise: Promise<Browser> | null = null;
+let activeRenders = 0;
+let idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearIdleCloseTimer(): void {
+  if (idleCloseTimer) {
+    clearTimeout(idleCloseTimer);
+    idleCloseTimer = null;
+  }
+}
+
+function scheduleIdleClose(): void {
+  clearIdleCloseTimer();
+  if (BROWSER_IDLE_CLOSE_MS <= 0 || activeRenders > 0 || !browserSingleton) {
+    return;
+  }
+  idleCloseTimer = setTimeout(() => {
+    idleCloseTimer = null;
+    if (activeRenders > 0) return;
+    const b = browserSingleton;
+    if (!b) return;
+    browserSingleton = null;
+    void b.close().catch(() => {});
+  }, BROWSER_IDLE_CLOSE_MS);
+  idleCloseTimer.unref?.();
+}
 
 async function getBrowser(): Promise<Browser> {
+  clearIdleCloseTimer();
   if (browserSingleton && !browserSingleton.isConnected()) {
     browserSingleton = null;
   }
   if (browserSingleton) {
     return browserSingleton;
   }
-  try {
-    browserSingleton = await chromium.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox", "--font-render-hinting=none"],
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    throw new Error(
-      `PDF (Playwright): Chromium не запущен (${msg}). ` +
-        `В Docker образе нужны браузеры и PLAYWRIGHT_BROWSERS_PATH (см. Dockerfile). ` +
-        `Локально: npx playwright install chromium. Либо TICKET_PDF_RENDERER=prince и Prince в PATH.`,
-      { cause: e },
-    );
+  if (browserLaunchPromise) {
+    return browserLaunchPromise;
   }
-  return browserSingleton;
+  browserLaunchPromise = chromium
+    .launch({
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--font-render-hinting=none",
+      ],
+    })
+    .then((b) => {
+      browserSingleton = b;
+      return b;
+    })
+    .catch((e) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      throw new Error(
+        `PDF (Playwright): Chromium не запущен (${msg}). ` +
+          `В Docker образе нужны браузеры и PLAYWRIGHT_BROWSERS_PATH (см. Dockerfile). ` +
+          `Локально: npx playwright install chromium. Либо TICKET_PDF_RENDERER=prince и Prince в PATH.`,
+        { cause: e },
+      );
+    })
+    .finally(() => {
+      browserLaunchPromise = null;
+    });
+  return browserLaunchPromise;
 }
 
 const SETCONTENT_TIMEOUT_MS = Number(process.env.TICKET_PDF_SETCONTENT_TIMEOUT_MS ?? "45000");
@@ -108,21 +161,25 @@ async function waitForTicketFonts(page: Page): Promise<void> {
   }
 }
 
-/** Одна страница уже запущенного Chromium. Браузер не закрывается между вызовами. */
+/** Одна страница Chromium. После простоя (`TICKET_PDF_IDLE_CLOSE_MS`, по умолчанию 60 с) браузер закрывается. */
 export async function withChromiumPage<T>(
   fn: (page: Page) => Promise<T>,
   viewport: { width: number; height: number } = { width: 797, height: 1123 },
 ): Promise<T> {
   await pdfRenderSemaphore.acquire();
+  activeRenders++;
+  clearIdleCloseTimer();
   try {
     const browser = await getBrowser();
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
     try {
       return await fn(page);
     } finally {
-      await page.close();
+      await page.close().catch(() => {});
     }
   } finally {
+    activeRenders--;
+    scheduleIdleClose();
     pdfRenderSemaphore.release();
   }
 }
@@ -130,6 +187,8 @@ export async function withChromiumPage<T>(
 /** HTML-документ → PDF A4 (печать как в браузере: потоковая вёрстка без координат). */
 export async function renderHtmlToPdfBuffer(html: string): Promise<Uint8Array> {
   await pdfRenderSemaphore.acquire();
+  activeRenders++;
+  clearIdleCloseTimer();
   try {
     const browser = await getBrowser();
     const page = await browser.newPage();
@@ -151,9 +210,11 @@ export async function renderHtmlToPdfBuffer(html: string): Promise<Uint8Array> {
       });
       return new Uint8Array(buf);
     } finally {
-      await page.close();
+      await page.close().catch(() => {});
     }
   } finally {
+    activeRenders--;
+    scheduleIdleClose();
     pdfRenderSemaphore.release();
   }
 }
