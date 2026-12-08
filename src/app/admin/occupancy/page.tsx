@@ -280,8 +280,8 @@ export default function OccupancyPage() {
           <h1 className="admin-brand-title">Загрузка сеансов · Дом Рождества</h1>
         </div>
         <div className="admin-header-right">
-          <a className="btn-ghost" href="/admin">
-            ← В админку
+          <a className="btn btn-secondary" href="/admin">
+            ← Общая админка
           </a>
         </div>
       </header>
