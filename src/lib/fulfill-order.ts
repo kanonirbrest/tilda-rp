@@ -180,7 +180,11 @@ async function compensateLostSeats(orderId: string, seatKeys: string[]): Promise
 
 export async function fulfillPaidOrder(
   orderId: string,
-  options?: { notify?: boolean },
+  options?: {
+    notify?: boolean;
+    /** Если передано (например `after` из `next/server`), отправка письма и CRM выполняются в фоне. */
+    scheduleNotification?: (fn: () => Promise<void>) => void;
+  },
 ): Promise<void> {
   let transitioned: { alreadyPaid: boolean };
   try {
@@ -238,42 +242,50 @@ export async function fulfillPaidOrder(
   const admissionTotal = tickets.reduce((s, x) => s + x.admissionCount, 0);
   const ticketTokens = tickets.map((x) => x.publicToken);
 
-  /**
-   * Почта и CRM не должны ронять вебхук bePaid: оплата уже зафиксирована как PAID.
-   * Иначе 500 уведомления → повторы вебхука и ощущение «ошибки оплаты» у пользователя.
-   */
-  try {
-    await sendOrderTicketsEmail(full.id, full.customer.email);
-  } catch (err) {
-    console.error("[fulfill] sendTicketEmail", {
-      orderId: full.id,
-      message: err instanceof Error ? err.message : String(err),
-    });
-  }
+  const runNotifications = async () => {
+    /**
+     * Почта и CRM не должны ронять вебхук bePaid: оплата уже зафиксирована как PAID.
+     * Иначе 500 уведомления → повторы вебхука и ощущение «ошибки оплаты» у пользователя.
+     */
+    try {
+      await sendOrderTicketsEmail(full.id, full.customer.email);
+    } catch (err) {
+      console.error("[fulfill] sendTicketEmail", {
+        orderId: full.id,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
 
-  try {
-    await sendCrmWebhook({
-      event: "ticket_paid",
-      customerName: full.customer.name,
-      email: full.customer.email,
-      phone: full.customer.phone,
-      amountCents: full.amountCents,
-      amountDisplay: formatMinorUnits(full.amountCents, full.currency),
-      currency: full.currency,
-      orderId: full.id,
-      ticketToken: ticketTokens[0]!,
-      ticketTokens: ticketTokens.length > 1 ? ticketTokens : undefined,
-      slotTitle: full.slot.title,
-      slotStartsAt: full.slot.startsAt.toISOString(),
-      usedAt: null,
-      linesSummary:
-        full.lines.length > 0 ? linesSummaryRu(full.lines) : null,
-      admissionCount: admissionTotal,
-    });
-  } catch (err) {
-    console.error("[fulfill] sendCrmWebhook", {
-      orderId: full.id,
-      message: err instanceof Error ? err.message : String(err),
-    });
+    try {
+      await sendCrmWebhook({
+        event: "ticket_paid",
+        customerName: full.customer.name,
+        email: full.customer.email,
+        phone: full.customer.phone,
+        amountCents: full.amountCents,
+        amountDisplay: formatMinorUnits(full.amountCents, full.currency),
+        currency: full.currency,
+        orderId: full.id,
+        ticketToken: ticketTokens[0]!,
+        ticketTokens: ticketTokens.length > 1 ? ticketTokens : undefined,
+        slotTitle: full.slot.title,
+        slotStartsAt: full.slot.startsAt.toISOString(),
+        usedAt: null,
+        linesSummary:
+          full.lines.length > 0 ? linesSummaryRu(full.lines) : null,
+        admissionCount: admissionTotal,
+      });
+    } catch (err) {
+      console.error("[fulfill] sendCrmWebhook", {
+        orderId: full.id,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+
+  if (options?.scheduleNotification) {
+    options.scheduleNotification(runNotifications);
+  } else {
+    await runNotifications();
   }
 }

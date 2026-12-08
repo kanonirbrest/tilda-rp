@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { fulfillPaidOrder } from "@/lib/fulfill-order";
@@ -300,7 +300,9 @@ export async function POST(req: Request) {
   });
 
   try {
-    await fulfillPaidOrder(order.id);
+    await fulfillPaidOrder(order.id, {
+      scheduleNotification: (fn) => after(fn),
+    });
   } catch (err) {
     console.error("[bePaid webhook] fulfillPaidOrder", {
       orderId: order.id,

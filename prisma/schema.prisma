@@ -137,11 +137,16 @@ model Order {
   complimentary Boolean @default(false)
   /// Галочка «согласен на рассылку» в этом заказе; null — не ставил или не спрашивали.
   marketingConsentAt DateTime?
+  /// Когда письмо с билетами успешно отправлено покупателю.
+  ticketsEmailedAt   DateTime?
+  /// Текст последней ошибки отправки письма с билетами (сбрасывается при успехе).
+  ticketsEmailError  String?
   tickets      Ticket[]
   lines        OrderLine[]
   seatReservations SeatReservation[]
 
   @@index([promoCodeId])
+  @@index([status, ticketsEmailedAt, paidAt])
 }
 
 model SeatReservation {

@@ -95,10 +95,17 @@ export async function sendOrderTicketsEmail(
         giftOpenDate,
       });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error("[tickets-email] pdf", {
         orderId: full.id,
-        message: err instanceof Error ? err.message : String(err),
+        message: msg,
       });
+      await prisma.order
+        .update({
+          where: { id: full.id },
+          data: { ticketsEmailError: `PDF_FAILED: ${msg}`.slice(0, 1000) },
+        })
+        .catch(() => {});
       throw new SendOrderTicketsError(
         "PDF_FAILED",
         "Не удалось собрать PDF билета. Повторите позже.",
@@ -111,13 +118,36 @@ export async function sendOrderTicketsEmail(
     });
   }
 
-  await sendTicketEmail({
-    to: email,
-    customerName: full.customer.name,
-    pdfAttachments,
-    downloadUrls,
-    slotKind: full.slot.kind,
-  });
+  try {
+    await sendTicketEmail({
+      to: email,
+      customerName: full.customer.name,
+      pdfAttachments,
+      downloadUrls,
+      slotKind: full.slot.kind,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await prisma.order
+      .update({
+        where: { id: full.id },
+        data: { ticketsEmailError: `SMTP_FAILED: ${msg}`.slice(0, 1000) },
+      })
+      .catch(() => {});
+    throw err;
+  }
+
+  await prisma.order
+    .update({
+      where: { id: full.id },
+      data: { ticketsEmailedAt: new Date(), ticketsEmailError: null },
+    })
+    .catch((err) => {
+      console.error("[tickets-email] mark ticketsEmailedAt", {
+        orderId: full.id,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    });
 
   return { ticketCount: active.length, sent: true, to: email };
 }
