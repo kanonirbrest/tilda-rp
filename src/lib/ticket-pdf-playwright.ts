@@ -50,19 +50,6 @@ function resolveIdleCloseMs(): number {
 
 const BROWSER_IDLE_CLOSE_MS = resolveIdleCloseMs();
 
-/** Сколько держать прогретый Chromium после `warmupChromium()` (чекаут → оплата на bePaid). */
-function resolveWarmTtlMs(): number {
-  const raw = process.env.TICKET_PDF_WARM_TTL_MS?.trim();
-  const fallback = 10 * 60_000;
-  if (!raw) return fallback;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(0, Math.floor(n));
-}
-
-const BROWSER_WARM_TTL_MS = resolveWarmTtlMs();
-let warmUntil = 0;
-
 let browserSingleton: Browser | null = null;
 let browserLaunchPromise: Promise<Browser> | null = null;
 let activeRenders = 0;
@@ -77,11 +64,7 @@ function clearIdleCloseTimer(): void {
 
 function scheduleIdleClose(): void {
   clearIdleCloseTimer();
-  if (activeRenders > 0 || !browserSingleton) {
-    return;
-  }
-  const delay = Math.max(BROWSER_IDLE_CLOSE_MS, warmUntil - Date.now());
-  if (delay <= 0) {
+  if (BROWSER_IDLE_CLOSE_MS <= 0 || activeRenders > 0 || !browserSingleton) {
     return;
   }
   idleCloseTimer = setTimeout(() => {
@@ -91,20 +74,8 @@ function scheduleIdleClose(): void {
     if (!b) return;
     browserSingleton = null;
     void b.close().catch(() => {});
-  }, delay);
+  }, BROWSER_IDLE_CLOSE_MS);
   idleCloseTimer.unref?.();
-}
-
-/**
- * Прогрев Chromium заранее (например, при создании заказа на чекауте), чтобы первый PDF
- * после оплаты не ждал холодного запуска. Браузер закроется через `TICKET_PDF_WARM_TTL_MS`
- * (по умолчанию 10 минут), если за это время не понадобился.
- */
-export async function warmupChromium(): Promise<void> {
-  if (process.env.TICKET_PDF_RENDERER?.trim().toLowerCase() === "prince") return;
-  warmUntil = Date.now() + BROWSER_WARM_TTL_MS;
-  await getBrowser();
-  scheduleIdleClose();
 }
 
 async function getBrowser(): Promise<Browser> {
