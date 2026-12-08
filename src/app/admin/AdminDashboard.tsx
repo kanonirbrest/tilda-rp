@@ -1253,7 +1253,10 @@ export default function AdminDashboard() {
   const [checkInStats, setCheckInStats] = useState<CheckInStatsResponse | null>(null);
   const [salesStats, setSalesStats] = useState<SalesStatsResponse | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [statsSubtab, setStatsSubtab] = useState<"summary" | "sessions">("summary");
   const [openSalesGroups, setOpenSalesGroups] = useState<Set<string>>(() => new Set());
+  const [openStatsSalesDays, setOpenStatsSalesDays] = useState<Set<string>>(() => new Set());
+  const [openStatsCheckInDays, setOpenStatsCheckInDays] = useState<Set<string>>(() => new Set());
   const slotsRequestRef = useRef<Promise<SlotsResponse | null> | null>(null);
 
   useEffect(() => {
@@ -1471,6 +1474,107 @@ export default function AdminDashboard() {
 
   const toggleSalesGroup = useCallback((key: string) => {
     setOpenSalesGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const salesByDay = useMemo(() => {
+    if (!salesStats) return [];
+    const map = new Map<
+      string,
+      {
+        dateKey: string;
+        label: string;
+        rows: SalesStatsBySlot[];
+        adult: number;
+        child: number;
+        concession: number;
+        group: number;
+        total: number;
+      }
+    >();
+    for (const row of salesStats.bySlot) {
+      const key = row.dateKey ?? "";
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          dateKey: key,
+          label: key ? formatDateKeyShort(key) : "Без даты",
+          rows: [],
+          adult: 0,
+          child: 0,
+          concession: 0,
+          group: 0,
+          total: 0,
+        };
+        map.set(key, entry);
+      }
+      entry.rows.push(row);
+      entry.adult += row.adult;
+      entry.child += row.child;
+      entry.concession += row.concession;
+      entry.group += row.group ?? 0;
+      entry.total += row.total;
+    }
+    return [...map.values()];
+  }, [salesStats]);
+
+  const checkInByDay = useMemo(() => {
+    if (!checkInStats) return [];
+    const map = new Map<
+      string,
+      {
+        dateKey: string;
+        label: string;
+        rows: CheckInStatsBySlot[];
+        peopleTotal: number;
+        peopleCheckedIn: number;
+        peopleNotCheckedIn: number;
+      }
+    >();
+    for (const row of checkInStats.bySlot) {
+      const key = row.dateKey ?? "";
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          dateKey: key,
+          label: key ? formatDateKeyShort(key) : "Без даты",
+          rows: [],
+          peopleTotal: 0,
+          peopleCheckedIn: 0,
+          peopleNotCheckedIn: 0,
+        };
+        map.set(key, entry);
+      }
+      entry.rows.push(row);
+      entry.peopleTotal += row.peopleTotal;
+      entry.peopleCheckedIn += row.peopleCheckedIn;
+      entry.peopleNotCheckedIn += row.peopleNotCheckedIn;
+    }
+    return [...map.values()];
+  }, [checkInStats]);
+
+  const statsSessionsCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of salesStats?.bySlot ?? []) ids.add(r.slotId);
+    for (const r of checkInStats?.bySlot ?? []) ids.add(r.slotId);
+    return ids.size;
+  }, [salesStats, checkInStats]);
+
+  const toggleStatsSalesDay = useCallback((key: string) => {
+    setOpenStatsSalesDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const toggleStatsCheckInDay = useCallback((key: string) => {
+    setOpenStatsCheckInDays((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -3008,6 +3112,31 @@ export default function AdminDashboard() {
             </div>
           ) : (
             <div className="admin-stats-panel">
+              {!statsSlotId && statsSessionsCount > 0 ? (
+                <div className="admin-stats-subtabs" role="tablist" aria-label="Раздел статистики">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={statsSubtab === "summary"}
+                    className={`admin-chip ${statsSubtab === "summary" ? "admin-chip--on" : ""}`}
+                    onClick={() => setStatsSubtab("summary")}
+                  >
+                    Сводка
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={statsSubtab === "sessions"}
+                    className={`admin-chip ${statsSubtab === "sessions" ? "admin-chip--on" : ""}`}
+                    onClick={() => setStatsSubtab("sessions")}
+                  >
+                    По сеансам ({statsSessionsCount})
+                  </button>
+                </div>
+              ) : null}
+
+              {statsSlotId || statsSubtab === "summary" ? (
+                <>
               <section className="admin-stats-section" aria-label="Продажи за период">
                 <h3 className="admin-stats-section__title">
                   Отчёт о продажах
@@ -3123,49 +3252,6 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
-                {!statsSlotId && salesStats.bySlot.length > 0 ? (
-                  <div className="admin-stats-by-slot">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>{statsRangeIsSingleDay ? "Время" : "Дата и время"}</th>
-                          <th>Сеанс</th>
-                          <th className="num">Взр.</th>
-                          <th className="num">Дет.</th>
-                          <th className="num">Льг.</th>
-                          <th className="num">Груп.</th>
-                          <th className="num">Всего</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {salesStats.bySlot.map((row) => (
-                          <tr
-                            key={row.slotId}
-                            role="button"
-                            tabIndex={0}
-                            title="Нажмите, чтобы отфильтровать по сеансу"
-                            style={{ cursor: "pointer" }}
-                            onClick={() => setStatsSlotId(row.slotId)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                setStatsSlotId(row.slotId);
-                              }
-                            }}
-                          >
-                            <td className="mono">{statsWhenLabel(row.dateKey, row.timeKey, statsRangeIsSingleDay)}</td>
-                            <td className="admin-stats-row-title">{truncateText(row.title, 48)}</td>
-                            <td className="num">{row.adult}</td>
-                            <td className="num">{row.child}</td>
-                            <td className="num">{row.concession}</td>
-                            <td className="num">{row.group ?? 0}</td>
-                            <td className="num">{row.total}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : null}
               </section>
 
               <section className="admin-stats-section" aria-label="Проход на входе">
@@ -3204,54 +3290,226 @@ export default function AdminDashboard() {
                   </div>
                 </div>
               )}
-
-              {!statsSlotId && checkInStats.bySlot.length > 0 ? (
-                <div className="admin-stats-by-slot">
-                  <table>
-                    <thead>
-                        <tr>
-                        <th>{statsRangeIsSingleDay ? "Время" : "Дата и время"}</th>
-                        <th>Сеанс</th>
-                        <th className="num">
-                          {statsVisitFilter === "checked_in" ?
-                            "Прошло"
-                          : statsVisitFilter === "not_checked_in" ?
-                            "Не прошло"
-                          : "Всего"}
-                          , чел.
-                        </th>
-                        <th className="num">Прошло</th>
-                        <th className="num">Не прошло</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {checkInStats.bySlot.map((row) => (
-                        <tr
-                          key={row.slotId}
-                          role="button"
-                          tabIndex={0}
-                          title="Нажмите, чтобы отфильтровать по сеансу"
-                          style={{ cursor: "pointer" }}
-                          onClick={() => setStatsSlotId(row.slotId)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              setStatsSlotId(row.slotId);
-                            }
-                          }}
-                        >
-                          <td className="mono">{statsWhenLabel(row.dateKey, row.timeKey, statsRangeIsSingleDay)}</td>
-                          <td className="admin-stats-row-title">{truncateText(row.title, 48)}</td>
-                          <td className="num">{statsCountForSlotRow(row)}</td>
-                          <td className="num">{row.peopleCheckedIn}</td>
-                          <td className="num">{row.peopleNotCheckedIn}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
               </section>
+                </>
+              ) : (
+                <>
+                  {salesByDay.length > 0 ? (
+                    <section className="admin-stats-section" aria-label="Продажи по сеансам">
+                      <div className="admin-stats-section__head">
+                        <h3 className="admin-stats-section__title">
+                          Продажи по сеансам
+                          {statsQueryRange ? ` · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}` : ""}
+                        </h3>
+                        {salesByDay.length > 1 ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              const allOpen = salesByDay.every((d) => openStatsSalesDays.has(d.dateKey));
+                              setOpenStatsSalesDays(
+                                allOpen ? new Set() : new Set(salesByDay.map((d) => d.dateKey)),
+                              );
+                            }}
+                          >
+                            {salesByDay.every((d) => openStatsSalesDays.has(d.dateKey)) ?
+                              "Свернуть все"
+                            : "Развернуть все"}
+                          </button>
+                        ) : null}
+                      </div>
+                      <p className="admin-stats-section__hint">
+                        Сеансы сгруппированы по дням. Нажмите на день, чтобы раскрыть сеансы, или на сеанс — чтобы открыть сводку по нему.
+                      </p>
+                      <div className="admin-stats-by-slot">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Дата / время</th>
+                              <th>Сеанс</th>
+                              <th className="num">Взр.</th>
+                              <th className="num">Дет.</th>
+                              <th className="num">Льг.</th>
+                              <th className="num">Груп.</th>
+                              <th className="num">Всего</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {salesByDay.map((day) => {
+                              const open = salesByDay.length === 1 || openStatsSalesDays.has(day.dateKey);
+                              return (
+                                <Fragment key={day.dateKey}>
+                                  <tr className="admin-stats-day-group">
+                                    <td colSpan={2}>
+                                      <button
+                                        type="button"
+                                        className="admin-stats-report__toggle"
+                                        aria-expanded={open}
+                                        onClick={() => toggleStatsSalesDay(day.dateKey)}
+                                      >
+                                        <span className="admin-stats-report__chevron" aria-hidden>
+                                          {open ? "▾" : "▸"}
+                                        </span>
+                                        <span>{day.label}</span>
+                                        <span className="admin-stats-report__count">
+                                          ({day.rows.length})
+                                        </span>
+                                      </button>
+                                    </td>
+                                    <td className="num">{day.adult}</td>
+                                    <td className="num">{day.child}</td>
+                                    <td className="num">{day.concession}</td>
+                                    <td className="num">{day.group}</td>
+                                    <td className="num">{day.total}</td>
+                                  </tr>
+                                  {open ?
+                                    day.rows.map((row) => (
+                                      <tr
+                                        key={row.slotId}
+                                        className="admin-stats-day-child"
+                                        role="button"
+                                        tabIndex={0}
+                                        title="Нажмите, чтобы отфильтровать по сеансу"
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => {
+                                          setStatsSlotId(row.slotId);
+                                          setStatsSubtab("summary");
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            setStatsSlotId(row.slotId);
+                                            setStatsSubtab("summary");
+                                          }
+                                        }}
+                                      >
+                                        <td className="mono">{row.timeKey}</td>
+                                        <td className="admin-stats-row-title">{truncateText(row.title, 48)}</td>
+                                        <td className="num">{row.adult}</td>
+                                        <td className="num">{row.child}</td>
+                                        <td className="num">{row.concession}</td>
+                                        <td className="num">{row.group ?? 0}</td>
+                                        <td className="num">{row.total}</td>
+                                      </tr>
+                                    ))
+                                  : null}
+                                </Fragment>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  ) : null}
+
+                  {checkInByDay.length > 0 ? (
+                    <section className="admin-stats-section" aria-label="Проход на входе по сеансам">
+                      <div className="admin-stats-section__head">
+                        <h3 className="admin-stats-section__title">Проход на входе по сеансам</h3>
+                        {checkInByDay.length > 1 ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              const allOpen = checkInByDay.every((d) => openStatsCheckInDays.has(d.dateKey));
+                              setOpenStatsCheckInDays(
+                                allOpen ? new Set() : new Set(checkInByDay.map((d) => d.dateKey)),
+                              );
+                            }}
+                          >
+                            {checkInByDay.every((d) => openStatsCheckInDays.has(d.dateKey)) ?
+                              "Свернуть все"
+                            : "Развернуть все"}
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="admin-stats-by-slot">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Дата / время</th>
+                              <th>Сеанс</th>
+                              <th className="num">
+                                {statsVisitFilter === "checked_in" ?
+                                  "Прошло"
+                                : statsVisitFilter === "not_checked_in" ?
+                                  "Не прошло"
+                                : "Всего"}
+                                , чел.
+                              </th>
+                              <th className="num">Прошло</th>
+                              <th className="num">Не прошло</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {checkInByDay.map((day) => {
+                              const open = checkInByDay.length === 1 || openStatsCheckInDays.has(day.dateKey);
+                              const dayCount =
+                                statsVisitFilter === "checked_in" ? day.peopleCheckedIn
+                                : statsVisitFilter === "not_checked_in" ? day.peopleNotCheckedIn
+                                : day.peopleTotal;
+                              return (
+                                <Fragment key={day.dateKey}>
+                                  <tr className="admin-stats-day-group">
+                                    <td colSpan={2}>
+                                      <button
+                                        type="button"
+                                        className="admin-stats-report__toggle"
+                                        aria-expanded={open}
+                                        onClick={() => toggleStatsCheckInDay(day.dateKey)}
+                                      >
+                                        <span className="admin-stats-report__chevron" aria-hidden>
+                                          {open ? "▾" : "▸"}
+                                        </span>
+                                        <span>{day.label}</span>
+                                        <span className="admin-stats-report__count">
+                                          ({day.rows.length})
+                                        </span>
+                                      </button>
+                                    </td>
+                                    <td className="num">{dayCount}</td>
+                                    <td className="num">{day.peopleCheckedIn}</td>
+                                    <td className="num">{day.peopleNotCheckedIn}</td>
+                                  </tr>
+                                  {open ?
+                                    day.rows.map((row) => (
+                                      <tr
+                                        key={row.slotId}
+                                        className="admin-stats-day-child"
+                                        role="button"
+                                        tabIndex={0}
+                                        title="Нажмите, чтобы отфильтровать по сеансу"
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => {
+                                          setStatsSlotId(row.slotId);
+                                          setStatsSubtab("summary");
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            setStatsSlotId(row.slotId);
+                                            setStatsSubtab("summary");
+                                          }
+                                        }}
+                                      >
+                                        <td className="mono">{row.timeKey}</td>
+                                        <td className="admin-stats-row-title">{truncateText(row.title, 48)}</td>
+                                        <td className="num">{statsCountForSlotRow(row)}</td>
+                                        <td className="num">{row.peopleCheckedIn}</td>
+                                        <td className="num">{row.peopleNotCheckedIn}</td>
+                                      </tr>
+                                    ))
+                                  : null}
+                                </Fragment>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  ) : null}
+                </>
+              )}
             </div>
           )}
         </section>

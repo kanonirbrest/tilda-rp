@@ -1269,6 +1269,35 @@
   font-weight: 600;
 }
 
+.admin-root .admin-stats-subtabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.admin-root .admin-stats-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.admin-root .admin-stats-day-group td {
+  background: var(--admin-surface2);
+  font-weight: 600;
+}
+
+.admin-root .admin-stats-day-child td:first-child {
+  padding-left: 1.75rem;
+  color: var(--admin-muted);
+}
+
+.admin-root .admin-stats-day-child:hover td {
+  background: var(--admin-surface);
+}
+
 .admin-root .admin-date-chips {
   display: flex;
   flex-wrap: wrap;
