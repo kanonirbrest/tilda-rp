@@ -1269,13 +1269,6 @@
   font-weight: 600;
 }
 
-.admin-root .admin-stats-subtabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
 .admin-root .admin-stats-section__head {
   display: flex;
   align-items: center;

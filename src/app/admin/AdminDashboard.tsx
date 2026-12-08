@@ -113,7 +113,7 @@ type OrdersResponse = {
   orders: OrderRow[];
 };
 
-type TabId = "orders" | "schedule" | "stats" | "promos" | "print";
+type TabId = "orders" | "schedule" | "stats" | "stats-sessions" | "promos" | "print";
 
 type CheckInStatsStatus = "all" | "checked_in" | "not_checked_in";
 
@@ -1253,7 +1253,6 @@ export default function AdminDashboard() {
   const [checkInStats, setCheckInStats] = useState<CheckInStatsResponse | null>(null);
   const [salesStats, setSalesStats] = useState<SalesStatsResponse | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
-  const [statsSubtab, setStatsSubtab] = useState<"summary" | "sessions">("summary");
   const [openSalesGroups, setOpenSalesGroups] = useState<Set<string>>(() => new Set());
   const [openStatsSalesDays, setOpenStatsSalesDays] = useState<Set<string>>(() => new Set());
   const [openStatsCheckInDays, setOpenStatsCheckInDays] = useState<Set<string>>(() => new Set());
@@ -1583,18 +1582,19 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    if (!authed || (tab !== "schedule" && tab !== "stats")) return;
+    const isStats = tab === "stats" || tab === "stats-sessions";
+    if (!authed || (tab !== "schedule" && !isStats)) return;
     // В статистике нужны и выключенные сеансы, иначе «все дни витрины» обрежет период.
-    void loadSlots(tab === "stats" ? { inactive: true } : {});
+    void loadSlots(isStats ? { inactive: true } : {});
   }, [authed, tab, loadSlots]);
 
   useEffect(() => {
-    if (!authed || tab !== "stats") return;
+    if (!authed || (tab !== "stats" && tab !== "stats-sessions")) return;
     void loadDayStats();
   }, [authed, tab, loadDayStats]);
 
   useEffect(() => {
-    if (!authed || tab !== "stats") return;
+    if (!authed || (tab !== "stats" && tab !== "stats-sessions")) return;
     const id = window.setInterval(() => void loadDayStats(), 20_000);
     return () => window.clearInterval(id);
   }, [authed, tab, loadDayStats]);
@@ -2232,7 +2232,12 @@ export default function AdminDashboard() {
   }, [slotsData, statsKindFilter]);
 
   useEffect(() => {
-    if (tab !== "stats" || statsPeriod !== "day" || statsKindFilter === "all" || statsDateOptions.length === 0) {
+    if (
+      (tab !== "stats" && tab !== "stats-sessions") ||
+      statsPeriod !== "day" ||
+      statsKindFilter === "all" ||
+      statsDateOptions.length === 0
+    ) {
       return;
     }
     if (statsDateOptions.includes(selectedDate)) return;
@@ -2400,6 +2405,14 @@ export default function AdminDashboard() {
           {checkInStats && salesStats && tab === "stats" ?
             `Статистика · прод. ${salesStats.sold.total} · прошло ${checkInStats.peopleCheckedIn}/${checkInStats.peopleTotal}`
           : "Статистика"}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "stats-sessions"}
+          onClick={() => setTab("stats-sessions")}
+        >
+          {statsSessionsCount > 0 ? `По сеансам · ${statsSessionsCount}` : "По сеансам"}
         </button>
         <button
           type="button"
@@ -2906,8 +2919,12 @@ export default function AdminDashboard() {
         </section>
       ) : null}
 
-      {tab === "stats" ? (
-        <section className="admin-panel admin-panel--tight" id="tab-stats" aria-label="Статистика за период">
+      {tab === "stats" || tab === "stats-sessions" ? (
+        <section
+          className="admin-panel admin-panel--tight"
+          id={tab === "stats" ? "tab-stats" : "tab-stats-sessions"}
+          aria-label={tab === "stats" ? "Статистика за период" : "Статистика по сеансам"}
+        >
           <div className="admin-panel-head admin-panel-head--stack admin-panel-head--tight">
             <div className="admin-toolbar-row">
               <button
@@ -3112,30 +3129,7 @@ export default function AdminDashboard() {
             </div>
           ) : (
             <div className="admin-stats-panel">
-              {!statsSlotId && statsSessionsCount > 0 ? (
-                <div className="admin-stats-subtabs" role="tablist" aria-label="Раздел статистики">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={statsSubtab === "summary"}
-                    className={`admin-chip ${statsSubtab === "summary" ? "admin-chip--on" : ""}`}
-                    onClick={() => setStatsSubtab("summary")}
-                  >
-                    Сводка
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={statsSubtab === "sessions"}
-                    className={`admin-chip ${statsSubtab === "sessions" ? "admin-chip--on" : ""}`}
-                    onClick={() => setStatsSubtab("sessions")}
-                  >
-                    По сеансам ({statsSessionsCount})
-                  </button>
-                </div>
-              ) : null}
-
-              {statsSlotId || statsSubtab === "summary" ? (
+              {tab === "stats" ? (
                 <>
               <section className="admin-stats-section" aria-label="Продажи за период">
                 <h3 className="admin-stats-section__title">
@@ -3292,6 +3286,17 @@ export default function AdminDashboard() {
               )}
               </section>
                 </>
+              ) : statsSlotId ? (
+                <div className="admin-empty admin-empty--compact">
+                  Выбран один сеанс — разбивка по всем сеансам доступна без фильтра «Сеанс».{" "}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setStatsSlotId("")}
+                  >
+                    Показать все сеансы
+                  </button>
+                </div>
               ) : (
                 <>
                   {salesByDay.length > 0 ? (
@@ -3373,13 +3378,13 @@ export default function AdminDashboard() {
                                         style={{ cursor: "pointer" }}
                                         onClick={() => {
                                           setStatsSlotId(row.slotId);
-                                          setStatsSubtab("summary");
+                                          setTab("stats");
                                         }}
                                         onKeyDown={(e) => {
                                           if (e.key === "Enter" || e.key === " ") {
                                             e.preventDefault();
                                             setStatsSlotId(row.slotId);
-                                            setStatsSubtab("summary");
+                                            setTab("stats");
                                           }
                                         }}
                                       >
@@ -3482,13 +3487,13 @@ export default function AdminDashboard() {
                                         style={{ cursor: "pointer" }}
                                         onClick={() => {
                                           setStatsSlotId(row.slotId);
-                                          setStatsSubtab("summary");
+                                          setTab("stats");
                                         }}
                                         onKeyDown={(e) => {
                                           if (e.key === "Enter" || e.key === " ") {
                                             e.preventDefault();
                                             setStatsSlotId(row.slotId);
-                                            setStatsSubtab("summary");
+                                            setTab("stats");
                                           }
                                         }}
                                       >
