@@ -247,13 +247,7 @@ export async function POST(req: Request) {
     data: [{ provider: "bepaid", externalId }],
     skipDuplicates: true,
   });
-  if (inserted.count === 0) {
-    console.info("[bePaid webhook] дубликат externalId (идемпотентность)", {
-      externalIdSource,
-      externalIdPreview: idPreview(externalId),
-    });
-    return NextResponse.json({ ok: true, duplicate: true });
-  }
+  const duplicate = inserted.count === 0;
 
   const branches = orderLookupBranches(body);
   const where = orderWhereFromWebhook(body);
@@ -264,12 +258,18 @@ export async function POST(req: Request) {
     externalIdPreview: idPreview(externalId),
     orBranches: orLen,
     lookupBranches: branches,
+    duplicate,
   });
 
   const order = Object.keys(where).length
     ? await prisma.order.findFirst({ where })
     : null;
   if (!order) {
+    if (!duplicate) {
+      await prisma.webhookReceipt.deleteMany({
+        where: { provider: "bepaid", externalId },
+      });
+    }
     console.warn("[bePaid webhook] заказ не найден по token/uid/tracking_id", {
       externalIdSource,
       externalIdPreview: idPreview(externalId),
@@ -285,6 +285,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, ignored: true, reason: "refunded" });
   }
 
+  if (duplicate && order.status === "PAID") {
+    console.info("[bePaid webhook] дубликат externalId (идемпотентность)", {
+      externalIdSource,
+      externalIdPreview: idPreview(externalId),
+      orderId: order.id,
+    });
+    return NextResponse.json({ ok: true, duplicate: true });
+  }
+
   const paymentParentUid = pickBepaidPaymentParentUidFromWebhook(body, order.bepaidUid);
   if (paymentParentUid && order.bepaidPaymentUid == null) {
     await prisma.order.update({
@@ -297,6 +306,7 @@ export async function POST(req: Request) {
     orderId: order.id,
     orderStatus: order.status,
     bepaidUidPreview: idPreview(order.bepaidUid ?? undefined),
+    duplicate,
   });
 
   try {
@@ -310,6 +320,15 @@ export async function POST(req: Request) {
       message: err instanceof Error ? err.message : String(err),
       stack: err instanceof Error ? err.stack : undefined,
     });
+    const current = await prisma.order.findUnique({
+      where: { id: order.id },
+      select: { status: true },
+    });
+    if (current?.status !== "PAID") {
+      await prisma.webhookReceipt.deleteMany({
+        where: { provider: "bepaid", externalId },
+      });
+    }
     return NextResponse.json({ ok: false }, { status: 500 });
   }
 

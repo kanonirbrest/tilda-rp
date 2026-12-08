@@ -207,10 +207,20 @@ export async function fulfillPaidOrder(
         await reclaimSeatsForLatePayment(tx, order);
       }
 
-      await tx.order.update({
-        where: { id: orderId },
+      const marked = await tx.order.updateMany({
+        where: { id: orderId, status: { in: ["PENDING", "CANCELLED"] } },
         data: { status: "PAID", paidAt: new Date() },
       });
+      if (marked.count === 0) {
+        const current = await tx.order.findUnique({
+          where: { id: orderId },
+          select: { status: true },
+        });
+        if (current?.status === "PAID") {
+          return { alreadyPaid: true as const };
+        }
+        throw new Error("ORDER_BAD_STATE");
+      }
       return { alreadyPaid: false as const };
     });
   } catch (err) {
