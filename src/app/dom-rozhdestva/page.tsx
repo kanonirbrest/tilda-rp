@@ -552,8 +552,8 @@ export default function DomRozhdestvaPage() {
             onSubmit={(ev) => void onSubmit(ev)}
           >
             <section className="nom-block" aria-labelledby="sv2-date-label">
-              <p id="sv2-date-label" className="nom-block-label">
-                Выберите дату
+              <p id="sv2-date-label" className="nom-block-label dr-step-label">
+                1) Выберите дату сеанса
               </p>
               <div className="sv2-months">
                 {monthGroups.map((month) => (
@@ -604,8 +604,8 @@ export default function DomRozhdestvaPage() {
 
             {date ? (
               <section ref={timeSectionRef} className="nom-block" aria-labelledby="sv2-time-label">
-                <p id="sv2-time-label" className="nom-block-label">
-                  Выберите время
+                <p id="sv2-time-label" className="nom-block-label dr-step-label">
+                  2) Выберите время сеанса
                 </p>
                 {timesLoading ? (
                   <p className="nom-plain-msg nom-plain-msg--muted">Загрузка времени…</p>
@@ -637,12 +637,13 @@ export default function DomRozhdestvaPage() {
 
             {checkoutReady ? (
               <section className="nom-block" aria-labelledby="sv2-tickets-label">
-                <p id="sv2-tickets-label" className="nom-block-label">
-                  Билеты
+                <p id="sv2-tickets-label" className="nom-block-label dr-step-label">
+                  3) Выберите билет и количество
                 </p>
                 <div className="nom-ticket-row">
                   <div className="nom-ticket-text">
                     <div className="nom-ticket-line">Взрослый {unitAdult}</div>
+                    <p className="sv2-ticket-hint">Действует для взрослых и детей с 12 лет</p>
                   </div>
                   <div className="nom-qty">
                     <button
@@ -670,6 +671,7 @@ export default function DomRozhdestvaPage() {
                 <div className="nom-ticket-row">
                   <div className="nom-ticket-text">
                     <div className="nom-ticket-line">Детский {unitChild}</div>
+                    <p className="sv2-ticket-hint">Действует для детей от 3 до 11 лет включительно</p>
                   </div>
                   <div className="nom-qty">
                     <button
@@ -697,6 +699,9 @@ export default function DomRozhdestvaPage() {
                 <div className="nom-ticket-row">
                   <div className="nom-ticket-text">
                     <div className="nom-ticket-line">Льготный {unitConcession}</div>
+                    <p className="sv2-ticket-hint">
+                      Действует для пенсионеров и людей с инвалидностью всех категорий
+                    </p>
                   </div>
                   <div className="nom-qty">
                     <button
@@ -720,32 +725,28 @@ export default function DomRozhdestvaPage() {
                     </button>
                   </div>
                 </div>
-              </section>
-            ) : null}
-
-            {SHOW_PROMO_FIELD && checkoutReady ? (
-              <section className="nom-block" aria-label="Промокод">
-                <p className="nom-block-label">Промокод</p>
-                <div className="sv2-promo-row">
-                  <input
-                    type="text"
-                    className="sv2-promo-input"
-                    placeholder="Промокод"
-                    maxLength={64}
-                    autoComplete="off"
-                    value={promoInput}
-                    onChange={(e) => onPromoInputChange(e.target.value)}
-                    disabled={busy}
-                  />
-                  <button
-                    type="button"
-                    className="sv2-promo-apply"
-                    disabled={busy || !promoInput.trim()}
-                    onClick={applyPromo}
-                  >
-                    Применить
-                  </button>
-                </div>
+                {SHOW_PROMO_FIELD ? (
+                  <div className="sv2-promo-row">
+                    <input
+                      type="text"
+                      className="sv2-promo-input"
+                      placeholder="Введите промокод"
+                      maxLength={64}
+                      autoComplete="off"
+                      value={promoInput}
+                      onChange={(e) => onPromoInputChange(e.target.value)}
+                      disabled={busy}
+                    />
+                    <button
+                      type="button"
+                      className="sv2-promo-apply"
+                      disabled={busy || !promoInput.trim()}
+                      onClick={applyPromo}
+                    >
+                      Применить
+                    </button>
+                  </div>
+                ) : null}
                 {promoHint ? <p className="sv2-promo-hint">{promoHint}</p> : null}
               </section>
             ) : null}
@@ -754,10 +755,9 @@ export default function DomRozhdestvaPage() {
               <p className="nom-summary" aria-busy={quotePending}>
                 <strong>{summaryLine}</strong>
               </p>
-            ) : checkoutReady && ticketCount < 1 ? (
-              <p className="nom-plain-msg nom-plain-msg--muted">Укажите количество билетов</p>
             ) : null}
 
+            <p className="nom-block-label dr-step-label">4) Заполните данные</p>
             <div className="t-form__inputsbox">
               <div className="t-input-group t-input-group_em">
                 <div className="t-input-block">

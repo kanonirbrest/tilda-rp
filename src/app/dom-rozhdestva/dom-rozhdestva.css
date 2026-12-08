@@ -65,3 +65,36 @@ body:has(.nom-page--dr),
     font-size: 11px;
   }
 }
+
+/* Заголовки шагов («1) Выберите дату сеанса» и т.д.): жёлтые, как на макете. */
+.dr-step-label,
+#sv2-checkout-form.t-form p.dr-step-label {
+  color: #e9d8a0 !important;
+}
+
+/* Промокод: белая мелкая подсказка в самом поле, пропадает при вводе. */
+.nom-page--dr .sv2-promo-input::placeholder {
+  color: #fff;
+  opacity: 1;
+  font-size: 14px;
+  font-weight: 200;
+}
+
+/* Поле промокода внутри Tilda-формы: прозрачный фон, иначе белая заливка от форм Тильды. */
+#sv2-checkout-form.t-form .sv2-promo-input {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  color: #fff !important;
+}
+
+/* Подсказки под билетами и в поле промокода: читаемее на тёмно-зелёном фоне. */
+.nom-page--dr .sv2-ticket-hint {
+  font-size: 15px;
+  font-weight: 300;
+  color: #fff;
+}
+
+.nom-page--dr .sv2-promo-input::placeholder {
+  font-size: 15px;
+  font-weight: 300;
+}
