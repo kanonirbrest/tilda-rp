@@ -118,7 +118,7 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
         <div className="admin-stats-kpi__value occ-kpi-small">
           {totals.cashSheetUnavailable ? "н/д" : totals.cashSheetSold}
         </div>
-        <div className="admin-stats-kpi__label">Касса (нал)</div>
+        <div className="admin-stats-kpi__label">Безнал (таблица)</div>
       </div>
       <div className="admin-stats-kpi__card occ-card--muted">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.unpaid}</div>
@@ -157,7 +157,7 @@ function SlotRowView({ slot }: { slot: OccupancySlot }) {
       <td data-label="Ticketpro: продано" className="occ-table-num">
         <TicketproCell tp={slot.ticketpro} pick={(t) => t.sold} />
       </td>
-      <td data-label="Касса (нал)" className="occ-table-num">
+      <td data-label="Безнал (таблица)" className="occ-table-num">
         <CashSheetCell cash={slot.cashSheet} />
       </td>
       <td data-label="Не оплачено" className="occ-table-num occ-cell--muted" title="В занятость не входит">
@@ -383,7 +383,7 @@ export default function OccupancyPage() {
                       <th>Билеты наши</th>
                       <th>Пригласительные</th>
                       <th>Ticketpro: продано</th>
-                      <th>Касса (нал)</th>
+                      <th>Безнал (таблица)</th>
                       <th>Не оплачено</th>
                     </tr>
                   </thead>
@@ -404,12 +404,12 @@ export default function OccupancyPage() {
 
             {data.totals.cashSheetUnavailable ? (
               <div className="admin-alert admin-alert--err">
-                Google-таблица (касса нал) недоступна. Итог «занято» неполный.
+                Google-таблица (безнал) недоступна. Итог «занято» неполный.
               </div>
             ) : null}
 
             <p className="admin-hint admin-hint--tight">
-              Занято = безнал QR + билеты наши + пригласительные + Ticketpro + касса (нал из Google-таблицы), только
+              Занято = безнал QR + билеты наши + пригласительные + Ticketpro + безнал (из Google-таблицы), только
               оплаченные и без возвратов. Неоплаченные в занятость не входят. Данные обновляются по кнопке «Обновить» и
               автоматически раз в 30 с.
             </p>

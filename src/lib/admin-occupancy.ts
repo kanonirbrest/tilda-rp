@@ -51,9 +51,9 @@ export type OccupancySlot = {
   invites: number;
   /** Ticketpro. */
   ticketpro: TicketproSlotStats;
-  /** Касса (наличные продажи из Google-таблицы). В занятость входит. */
+  /** Безнал из Google-таблицы (вкладка «безнал»). В занятость входит. */
   cashSheet: CashSheetSlotStats;
-  /** Занято = безнал QR + купленные + пригласительные + Ticketpro sold + касса (нал). */
+  /** Занято = безнал QR + купленные + пригласительные + Ticketpro sold + безнал (таблица). */
   taken: number;
   /** null — лимит не задан. */
   free: number | null;
