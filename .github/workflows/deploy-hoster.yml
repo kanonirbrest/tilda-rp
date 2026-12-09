@@ -68,5 +68,10 @@ jobs:
           cd /opt/dei-tickets
           docker compose -f docker-compose.prod.yml --env-file .env.production pull app
           docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build app
+          # Чистим build cache, неиспользуемые образы и остановленные контейнеры.
+          # Без --volumes: данные PostgreSQL и запущенные образы не трогаем.
+          docker builder prune -af
           docker image prune -f
+          docker container prune -f
+          df -h /
           EOF
