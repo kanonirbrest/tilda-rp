@@ -32,8 +32,8 @@ export type TicketproSlotStats =
   | { status: "unmapped" }
   | { status: "unavailable"; reason: "not_configured" | "error" };
 
-/** Наличные продажи на кассе из Google-таблицы. */
-export type CashSheetSlotStats =
+/** Количество из вкладки Google-таблицы («безнал» или «группы»). */
+export type SheetSlotStats =
   | { status: "ok"; count: number }
   | { status: "unavailable" };
 
@@ -43,17 +43,17 @@ export type OccupancySlot = {
   timeKey: string;
   /** null — лимит не задан. */
   capacity: number | null;
-  /** Безнал: печатные QR, зарегистрированные на сеанс и оплаченные. */
+  /** QR-билеты: печатные QR, зарегистрированные на сеанс и оплаченные. */
   printRegistered: number;
   /** Билеты, купленные через сайт (оплаченные, без возвратов). */
   sold: number;
-  /** Пригласительные, выданные без оплаты. */
-  invites: number;
   /** Ticketpro. */
   ticketpro: TicketproSlotStats;
-  /** Безнал из Google-таблицы (вкладка «безнал»). В занятость входит. */
-  cashSheet: CashSheetSlotStats;
-  /** Занято = безнал QR + купленные + пригласительные + Ticketpro sold + безнал (таблица). */
+  /** Безнал из Google-таблицы (вкладки не «группы»). В занятость входит. */
+  cashSheet: SheetSlotStats;
+  /** Группы из Google-таблицы (вкладка с «групп» в названии). В занятость входит. */
+  groupsSheet: SheetSlotStats;
+  /** Занято = QR-билеты + билеты наши + Ticketpro sold + безнал + группы. */
   taken: number;
   /** null — лимит не задан. */
   free: number | null;
@@ -70,13 +70,14 @@ export type OccupancyTotals = {
   free: number | null;
   printRegistered: number;
   sold: number;
-  invites: number;
   unpaid: number;
   ticketproSold: number;
   /** true — по части сеансов Ticketpro не получен, итог занятости неполный. */
   ticketproIncomplete: boolean;
-  /** Наличные продажи на кассе из Google-таблицы за день. */
+  /** Безнал из Google-таблицы за день. */
   cashSheetSold: number;
+  /** Группы из Google-таблицы за день. */
+  groupsSheetSold: number;
   /** true — Google-таблица недоступна, итог занятости неполный. */
   cashSheetUnavailable: boolean;
 };
@@ -97,11 +98,11 @@ function emptyTotals(): OccupancyTotals {
     free: 0,
     printRegistered: 0,
     sold: 0,
-    invites: 0,
     unpaid: 0,
     ticketproSold: 0,
     ticketproIncomplete: false,
     cashSheetSold: 0,
+    groupsSheetSold: 0,
     cashSheetUnavailable: false,
   };
 }
@@ -177,8 +178,8 @@ export async function getDomRozhdestvaOccupancy(
   });
 
   const ids = slots.map((s) => s.id);
-  const bySlot = new Map<string, { printRegistered: number; sold: number; invites: number; unpaid: number }>();
-  for (const id of ids) bySlot.set(id, { printRegistered: 0, sold: 0, invites: 0, unpaid: 0 });
+  const bySlot = new Map<string, { printRegistered: number; sold: number; unpaid: number }>();
+  for (const id of ids) bySlot.set(id, { printRegistered: 0, sold: 0, unpaid: 0 });
 
   if (ids.length > 0) {
     const tickets = await prisma.ticket.findMany({
@@ -202,10 +203,11 @@ export async function getDomRozhdestvaOccupancy(
       if (t.order.status === "PENDING") {
         acc.unpaid += 1;
       } else if (t.source === "PRINT") {
-        // Печатный QR регистрируется на сеанс через заказ на 0 ₽ с complimentary — это безнал, не пригласительный.
+        // Печатный QR регистрируется на сеанс через заказ на 0 ₽ с complimentary — это QR-билет.
         acc.printRegistered += 1;
       } else if (t.order.complimentary) {
-        acc.invites += 1;
+        // Пригласительные в занятость не входят.
+        continue;
       } else {
         acc.sold += 1;
       }
@@ -225,21 +227,26 @@ export async function getDomRozhdestvaOccupancy(
     const tp = tpStats[i]!;
     const timeKey = timeKeyInTz(s.startsAt, tz);
     const tpSold = tp.status === "ok" ? tp.sold : 0;
-    const cashSheet: CashSheetSlotStats =
+    const cashSheet: SheetSlotStats =
       sheetResult.status === "ok"
-        ? { status: "ok", count: sheetResult.byTimeKey.get(timeKey) ?? 0 }
+        ? { status: "ok", count: sheetResult.cashByTimeKey.get(timeKey) ?? 0 }
+        : { status: "unavailable" };
+    const groupsSheet: SheetSlotStats =
+      sheetResult.status === "ok"
+        ? { status: "ok", count: sheetResult.groupsByTimeKey.get(timeKey) ?? 0 }
         : { status: "unavailable" };
     const cashCount = cashSheet.status === "ok" ? cashSheet.count : 0;
-    const taken = acc.printRegistered + acc.sold + acc.invites + tpSold + cashCount;
+    const groupsCount = groupsSheet.status === "ok" ? groupsSheet.count : 0;
+    const taken = acc.printRegistered + acc.sold + tpSold + cashCount + groupsCount;
     const free = s.capacity == null ? null : Math.max(0, s.capacity - taken);
 
     totals.taken += taken;
     totals.printRegistered += acc.printRegistered;
     totals.sold += acc.sold;
-    totals.invites += acc.invites;
     totals.unpaid += acc.unpaid;
     totals.ticketproSold += tpSold;
     totals.cashSheetSold += cashCount;
+    totals.groupsSheetSold += groupsCount;
     if (tp.status !== "ok") totals.ticketproIncomplete = true;
     if (s.capacity != null) totals.capacity = (totals.capacity ?? 0) + s.capacity;
 
@@ -250,9 +257,9 @@ export async function getDomRozhdestvaOccupancy(
       capacity: s.capacity,
       printRegistered: acc.printRegistered,
       sold: acc.sold,
-      invites: acc.invites,
       ticketpro: tp,
       cashSheet,
+      groupsSheet,
       taken,
       free,
       unpaid: acc.unpaid,

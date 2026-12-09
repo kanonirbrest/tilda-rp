@@ -2,7 +2,8 @@ import * as XLSX from "xlsx";
 import { dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
 
 /**
- * Чтение Google-таблицы (всех вкладок: «безнал», «групповые» и др.) для /admin/occupancy и лимитов.
+ * Чтение Google-таблицы для /admin/occupancy и лимитов.
+ * Вкладки с «групп» в названии идут в «группы», остальные (например «безнал») — в «безнал».
  * Ожидаемые колонки в каждом листе: [Дата сеанса, Время сеанса, Кол-во билетов/человек].
  * Несколько строк с одной датой и временем суммируются.
  */
@@ -15,14 +16,21 @@ const FETCH_TIMEOUT_MS = 10_000;
 const CACHE_TTL_MS = 60_000;
 
 export type OccupancySheetResult =
-  | { status: "ok"; byTimeKey: Map<string, number> }
+  | { status: "ok"; cashByTimeKey: Map<string, number>; groupsByTimeKey: Map<string, number> }
   | { status: "unavailable" };
 
-type ParsedBook = {
+type SheetBucket = {
   /** YYYY-MM-DD → (HH:MM → сумма) */
   byFullDate: Map<string, Map<string, number>>;
   /** MM-DD (когда год не указан) → (HH:MM → сумма) */
   byMonthDay: Map<string, Map<string, number>>;
+};
+
+type ParsedBook = {
+  /** Вкладки «безнал» (всё, что не «группы»). */
+  cash: SheetBucket;
+  /** Вкладки с «групп» в названии. */
+  groups: SheetBucket;
 };
 
 let cachedBook: { book: ParsedBook; fetchedAt: number } | null = null;
@@ -34,8 +42,16 @@ function getSheetUrl(): string | null {
   return raw || DEFAULT_OCCUPANCY_SHEET_XLSX_URL;
 }
 
-function emptyBook(): ParsedBook {
+function emptyBucket(): SheetBucket {
   return { byFullDate: new Map(), byMonthDay: new Map() };
+}
+
+function emptyBook(): ParsedBook {
+  return { cash: emptyBucket(), groups: emptyBucket() };
+}
+
+function isGroupsSheet(sheetName: string): boolean {
+  return sheetName.toLowerCase().includes("групп");
 }
 
 function addCount(outer: Map<string, Map<string, number>>, datePart: string, timeKey: string, count: number) {
@@ -132,6 +148,7 @@ async function fetchAndParseBook(url: string): Promise<ParsedBook | null> {
     for (const sheetName of wb.SheetNames) {
       const sheet = wb.Sheets[sheetName];
       if (!sheet) continue;
+      const bucket = isGroupsSheet(sheetName) ? book.groups : book.cash;
       const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true });
       for (const cols of rows) {
         if (!Array.isArray(cols) || cols.length < 3) continue;
@@ -142,9 +159,9 @@ async function fetchAndParseBook(url: string): Promise<ParsedBook | null> {
         const count = parseTicketCount(cols[2]);
         if (count == null) continue;
         if (parsedDate.full) {
-          addCount(book.byFullDate, parsedDate.full, timeKey, count);
+          addCount(bucket.byFullDate, parsedDate.full, timeKey, count);
         } else if (parsedDate.monthDay) {
-          addCount(book.byMonthDay, parsedDate.monthDay, timeKey, count);
+          addCount(bucket.byMonthDay, parsedDate.monthDay, timeKey, count);
         }
       }
     }
@@ -184,28 +201,34 @@ async function getBook(opts?: { fresh?: boolean }): Promise<ParsedBook | null> {
   return p;
 }
 
-function getByTimeKeyForDate(book: ParsedBook, targetDate: string): Map<string, number> {
+function getByTimeKeyForDate(bucket: SheetBucket, targetDate: string): Map<string, number> {
   const out = new Map<string, number>();
-  const fullMap = book.byFullDate.get(targetDate);
+  const fullMap = bucket.byFullDate.get(targetDate);
   if (fullMap) {
     for (const [tk, n] of fullMap) out.set(tk, (out.get(tk) ?? 0) + n);
   }
-  const mdMap = book.byMonthDay.get(targetDate.slice(5));
+  const mdMap = bucket.byMonthDay.get(targetDate.slice(5));
   if (mdMap) {
     for (const [tk, n] of mdMap) out.set(tk, (out.get(tk) ?? 0) + n);
   }
   return out;
 }
 
-function getCountForDateAndTime(book: ParsedBook, dateKey: string, timeKey: string): number {
-  const a = book.byFullDate.get(dateKey)?.get(timeKey) ?? 0;
-  const b = book.byMonthDay.get(dateKey.slice(5))?.get(timeKey) ?? 0;
+function getBucketCount(bucket: SheetBucket, dateKey: string, timeKey: string): number {
+  const a = bucket.byFullDate.get(dateKey)?.get(timeKey) ?? 0;
+  const b = bucket.byMonthDay.get(dateKey.slice(5))?.get(timeKey) ?? 0;
   return a + b;
 }
 
+/** Сумма по всем вкладкам (безнал + группы) для публичных лимитов. */
+function getCountForDateAndTime(book: ParsedBook, dateKey: string, timeKey: string): number {
+  return getBucketCount(book.cash, dateKey, timeKey) + getBucketCount(book.groups, dateKey, timeKey);
+}
+
 /**
- * Загружает Google-таблицу (все листы) и суммирует количество билетов по времени (HH:MM)
- * для указанной даты YYYY-MM-DD. Для /admin/occupancy вызывается с fresh: true.
+ * Загружает Google-таблицу и суммирует количество билетов по времени (HH:MM)
+ * для указанной даты YYYY-MM-DD, отдельно по «безналу» и «группам».
+ * Для /admin/occupancy вызывается с fresh: true.
  */
 export async function loadOccupancySheetForDate(
   targetDate: string,
@@ -213,7 +236,11 @@ export async function loadOccupancySheetForDate(
 ): Promise<OccupancySheetResult> {
   const book = await getBook(opts);
   if (!book) return { status: "unavailable" };
-  return { status: "ok", byTimeKey: getByTimeKeyForDate(book, targetDate) };
+  return {
+    status: "ok",
+    cashByTimeKey: getByTimeKeyForDate(book.cash, targetDate),
+    groupsByTimeKey: getByTimeKeyForDate(book.groups, targetDate),
+  };
 }
 
 /**

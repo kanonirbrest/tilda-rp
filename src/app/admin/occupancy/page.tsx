@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type {
-  CashSheetSlotStats,
+  SheetSlotStats,
   OccupancyResponse,
   OccupancySlot,
   OccupancyTotals,
@@ -25,9 +25,9 @@ function TicketproCell({ tp, pick }: { tp: TicketproSlotStats; pick: (t: Extract
   );
 }
 
-/** Ячейка кассы (наличные из Google-таблицы): число или «н/д». */
-function CashSheetCell({ cash }: { cash: CashSheetSlotStats }) {
-  if (cash.status === "ok") return <>{cash.count}</>;
+/** Ячейка вкладки Google-таблицы (безнал или группы): число или «н/д». */
+function SheetCell({ sheet }: { sheet: SheetSlotStats }) {
+  if (sheet.status === "ok") return <>{sheet.count}</>;
   return (
     <span className="admin-muted-text" title="Google-таблица недоступна, данные не получены">
       н/д
@@ -100,15 +100,11 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
       </div>
       <div className="admin-stats-kpi__card">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.printRegistered}</div>
-        <div className="admin-stats-kpi__label">Безнал (QR)</div>
+        <div className="admin-stats-kpi__label">QR-билеты</div>
       </div>
       <div className="admin-stats-kpi__card">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.sold}</div>
         <div className="admin-stats-kpi__label">Билеты наши</div>
-      </div>
-      <div className="admin-stats-kpi__card">
-        <div className="admin-stats-kpi__value occ-kpi-small">{totals.invites}</div>
-        <div className="admin-stats-kpi__label">Пригласительные</div>
       </div>
       <div className="admin-stats-kpi__card">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.ticketproSold}</div>
@@ -118,7 +114,13 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
         <div className="admin-stats-kpi__value occ-kpi-small">
           {totals.cashSheetUnavailable ? "н/д" : totals.cashSheetSold}
         </div>
-        <div className="admin-stats-kpi__label">Безнал (таблица)</div>
+        <div className="admin-stats-kpi__label">Безнал</div>
+      </div>
+      <div className="admin-stats-kpi__card">
+        <div className="admin-stats-kpi__value occ-kpi-small">
+          {totals.cashSheetUnavailable ? "н/д" : totals.groupsSheetSold}
+        </div>
+        <div className="admin-stats-kpi__label">Группы</div>
       </div>
       <div className="admin-stats-kpi__card occ-card--muted">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.unpaid}</div>
@@ -145,20 +147,20 @@ function SlotRowView({ slot }: { slot: OccupancySlot }) {
       <td data-label="Остаток" className="occ-table-num">
         {level === "full" ? <span className="occ-badge">Распродано</span> : (slot.free ?? "∞")}
       </td>
-      <td data-label="Безнал (QR)" className="occ-table-num">
+      <td data-label="QR-билеты" className="occ-table-num">
         {slot.printRegistered}
       </td>
       <td data-label="Билеты наши" className="occ-table-num">
         {slot.sold}
       </td>
-      <td data-label="Пригласительные" className="occ-table-num">
-        {slot.invites}
-      </td>
       <td data-label="Ticketpro: продано" className="occ-table-num">
         <TicketproCell tp={slot.ticketpro} pick={(t) => t.sold} />
       </td>
-      <td data-label="Безнал (таблица)" className="occ-table-num">
-        <CashSheetCell cash={slot.cashSheet} />
+      <td data-label="Безнал" className="occ-table-num">
+        <SheetCell sheet={slot.cashSheet} />
+      </td>
+      <td data-label="Группы" className="occ-table-num">
+        <SheetCell sheet={slot.groupsSheet} />
       </td>
       <td data-label="Не оплачено" className="occ-table-num occ-cell--muted" title="В занятость не входит">
         {slot.unpaid}
@@ -379,11 +381,11 @@ export default function OccupancyPage() {
                       <th>Заполнение</th>
                       <th>Занято</th>
                       <th>Остаток</th>
-                      <th>Безнал (QR)</th>
+                      <th>QR-билеты</th>
                       <th>Билеты наши</th>
-                      <th>Пригласительные</th>
                       <th>Ticketpro: продано</th>
-                      <th>Безнал (таблица)</th>
+                      <th>Безнал</th>
+                      <th>Группы</th>
                       <th>Не оплачено</th>
                     </tr>
                   </thead>
@@ -409,7 +411,7 @@ export default function OccupancyPage() {
             ) : null}
 
             <p className="admin-hint admin-hint--tight">
-              Занято = безнал QR + билеты наши + пригласительные + Ticketpro + безнал (из Google-таблицы), только
+              Занято = QR-билеты + билеты наши + Ticketpro + безнал + группы (из Google-таблицы), только
               оплаченные и без возвратов. Неоплаченные в занятость не входят. Данные обновляются по кнопке «Обновить» и
               автоматически раз в 30 с.
             </p>
