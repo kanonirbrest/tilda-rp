@@ -21,6 +21,7 @@ import {
 } from "@/lib/dom-rozhdestva/schedule";
 import { DOM_ROZHDESTVA_SLOT_KIND, isEventSessionSlotKind, normalizeSlotKind } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
+import { getOccupancySheetCountsForSlots } from "@/lib/occupancy-sheet";
 
 export async function OPTIONS(req: Request) {
   return new NextResponse(null, { status: 204, headers: publicReadCorsHeaders(req) });
@@ -76,6 +77,7 @@ export async function GET(req: Request) {
     const slots = await prisma.slot.findMany({
     where: {
       active: true,
+      salesOpen: true,
       kind: slotKind,
       giftOpenDate: false,
       startsAt: { gte: range.start, lte: range.end },
@@ -84,7 +86,12 @@ export async function GET(req: Request) {
     select: { id: true, capacity: true, startsAt: true, title: true },
   });
 
-  const stats = await slotOrderLineStatsMap(slots.map((s) => s.id));
+  const [stats, sheetCounts] = await Promise.all([
+    slotOrderLineStatsMap(slots.map((s) => s.id)),
+    slotKind === DOM_ROZHDESTVA_SLOT_KIND
+      ? getOccupancySheetCountsForSlots(slots, tz)
+      : Promise.resolve(new Map<string, number>()),
+  ]);
   const seen = new Set<string>();
   const times: string[] = [];
   /** Для сеансов-мероприятий: HH:MM начала → подпись диапазона из title слота («22:00 - 03:00»). */
@@ -92,7 +99,7 @@ export async function GET(req: Request) {
 
   for (const s of slots) {
     const st = stats.get(s.id)!;
-    const reserved = st.soldPaid + st.pendingReserved;
+    const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
     const bookable = s.capacity == null || s.capacity - reserved > 0;
     if (!bookable) continue;
 

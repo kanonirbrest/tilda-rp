@@ -11,6 +11,7 @@ import {
   getTicketproEventStat,
   TicketproError,
 } from "@/lib/ticketpro";
+import { loadOccupancySheetForDate } from "@/lib/occupancy-sheet";
 
 /** Сколько дней назад показывать в выборе дат. */
 const DAYS_BACK = 7;
@@ -31,6 +32,11 @@ export type TicketproSlotStats =
   | { status: "unmapped" }
   | { status: "unavailable"; reason: "not_configured" | "error" };
 
+/** Наличные продажи на кассе из Google-таблицы. */
+export type CashSheetSlotStats =
+  | { status: "ok"; count: number }
+  | { status: "unavailable" };
+
 export type OccupancySlot = {
   slotId: string;
   title: string;
@@ -45,7 +51,9 @@ export type OccupancySlot = {
   invites: number;
   /** Ticketpro. */
   ticketpro: TicketproSlotStats;
-  /** Занято = безнал QR + купленные + пригласительные + Ticketpro sold. Безнал Ticketpro пока не учитывается. */
+  /** Касса (наличные продажи из Google-таблицы). В занятость входит. */
+  cashSheet: CashSheetSlotStats;
+  /** Занято = безнал QR + купленные + пригласительные + Ticketpro sold + касса (нал). */
   taken: number;
   /** null — лимит не задан. */
   free: number | null;
@@ -67,6 +75,10 @@ export type OccupancyTotals = {
   ticketproSold: number;
   /** true — по части сеансов Ticketpro не получен, итог занятости неполный. */
   ticketproIncomplete: boolean;
+  /** Наличные продажи на кассе из Google-таблицы за день. */
+  cashSheetSold: number;
+  /** true — Google-таблица недоступна, итог занятости неполный. */
+  cashSheetUnavailable: boolean;
 };
 
 export type OccupancyResponse = {
@@ -89,6 +101,8 @@ function emptyTotals(): OccupancyTotals {
     unpaid: 0,
     ticketproSold: 0,
     ticketproIncomplete: false,
+    cashSheetSold: 0,
+    cashSheetUnavailable: false,
   };
 }
 
@@ -198,15 +212,25 @@ export async function getDomRozhdestvaOccupancy(
     }
   }
 
-  const tpStats = await Promise.all(slots.map((s) => loadTicketproSlot(s.ticketproEventId)));
+  const [tpStats, sheetResult] = await Promise.all([
+    Promise.all(slots.map((s) => loadTicketproSlot(s.ticketproEventId))),
+    loadOccupancySheetForDate(date, { fresh: true }),
+  ]);
 
   const totals = emptyTotals();
+  totals.cashSheetUnavailable = sheetResult.status !== "ok";
   const capacityUnlimited = slots.some((s) => s.capacity == null);
   const rows: OccupancySlot[] = slots.map((s, i) => {
     const acc = bySlot.get(s.id)!;
     const tp = tpStats[i]!;
+    const timeKey = timeKeyInTz(s.startsAt, tz);
     const tpSold = tp.status === "ok" ? tp.sold : 0;
-    const taken = acc.printRegistered + acc.sold + acc.invites + tpSold;
+    const cashSheet: CashSheetSlotStats =
+      sheetResult.status === "ok"
+        ? { status: "ok", count: sheetResult.byTimeKey.get(timeKey) ?? 0 }
+        : { status: "unavailable" };
+    const cashCount = cashSheet.status === "ok" ? cashSheet.count : 0;
+    const taken = acc.printRegistered + acc.sold + acc.invites + tpSold + cashCount;
     const free = s.capacity == null ? null : Math.max(0, s.capacity - taken);
 
     totals.taken += taken;
@@ -215,18 +239,20 @@ export async function getDomRozhdestvaOccupancy(
     totals.invites += acc.invites;
     totals.unpaid += acc.unpaid;
     totals.ticketproSold += tpSold;
+    totals.cashSheetSold += cashCount;
     if (tp.status !== "ok") totals.ticketproIncomplete = true;
     if (s.capacity != null) totals.capacity = (totals.capacity ?? 0) + s.capacity;
 
     return {
       slotId: s.id,
       title: s.title,
-      timeKey: timeKeyInTz(s.startsAt, tz),
+      timeKey,
       capacity: s.capacity,
       printRegistered: acc.printRegistered,
       sold: acc.sold,
       invites: acc.invites,
       ticketpro: tp,
+      cashSheet,
       taken,
       free,
       unpaid: acc.unpaid,

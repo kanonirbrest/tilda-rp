@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type {
+  CashSheetSlotStats,
   OccupancyResponse,
   OccupancySlot,
   OccupancyTotals,
@@ -19,6 +20,16 @@ function TicketproCell({ tp, pick }: { tp: TicketproSlotStats; pick: (t: Extract
   const reason = tp.reason === "not_configured" ? "Ticketpro не настроен" : "Ticketpro не ответил, данные не получены";
   return (
     <span className="admin-muted-text" title={reason}>
+      н/д
+    </span>
+  );
+}
+
+/** Ячейка кассы (наличные из Google-таблицы): число или «н/д». */
+function CashSheetCell({ cash }: { cash: CashSheetSlotStats }) {
+  if (cash.status === "ok") return <>{cash.count}</>;
+  return (
+    <span className="admin-muted-text" title="Google-таблица недоступна, данные не получены">
       н/д
     </span>
   );
@@ -103,6 +114,12 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.ticketproSold}</div>
         <div className="admin-stats-kpi__label">Ticketpro продано</div>
       </div>
+      <div className="admin-stats-kpi__card">
+        <div className="admin-stats-kpi__value occ-kpi-small">
+          {totals.cashSheetUnavailable ? "н/д" : totals.cashSheetSold}
+        </div>
+        <div className="admin-stats-kpi__label">Касса (нал)</div>
+      </div>
       <div className="admin-stats-kpi__card occ-card--muted">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.unpaid}</div>
         <div className="admin-stats-kpi__label">Не оплачено (не в занятости)</div>
@@ -139,6 +156,9 @@ function SlotRowView({ slot }: { slot: OccupancySlot }) {
       </td>
       <td data-label="Ticketpro: продано" className="occ-table-num">
         <TicketproCell tp={slot.ticketpro} pick={(t) => t.sold} />
+      </td>
+      <td data-label="Касса (нал)" className="occ-table-num">
+        <CashSheetCell cash={slot.cashSheet} />
       </td>
       <td data-label="Не оплачено" className="occ-table-num occ-cell--muted" title="В занятость не входит">
         {slot.unpaid}
@@ -363,6 +383,7 @@ export default function OccupancyPage() {
                       <th>Билеты наши</th>
                       <th>Пригласительные</th>
                       <th>Ticketpro: продано</th>
+                      <th>Касса (нал)</th>
                       <th>Не оплачено</th>
                     </tr>
                   </thead>
@@ -381,9 +402,16 @@ export default function OccupancyPage() {
               </div>
             ) : null}
 
+            {data.totals.cashSheetUnavailable ? (
+              <div className="admin-alert admin-alert--err">
+                Google-таблица (касса нал) недоступна. Итог «занято» неполный.
+              </div>
+            ) : null}
+
             <p className="admin-hint admin-hint--tight">
-              Занято = безнал QR + билеты наши + пригласительные + Ticketpro (продано и оплачено безналом), только
-              оплаченные и без возвратов. Неоплаченные в занятость не входят. Ticketpro обновляется раз в 30 с.
+              Занято = безнал QR + билеты наши + пригласительные + Ticketpro + касса (нал из Google-таблицы), только
+              оплаченные и без возвратов. Неоплаченные в занятость не входят. Данные обновляются по кнопке «Обновить» и
+              автоматически раз в 30 с.
             </p>
           </>
         )}

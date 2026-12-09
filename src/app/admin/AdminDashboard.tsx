@@ -46,6 +46,7 @@ type SlotRow = {
   currency: string;
   active: boolean;
   registrationOpen: boolean;
+  salesOpen?: boolean;
   ticketproEventId: string | null;
 };
 
@@ -2081,6 +2082,8 @@ export default function AdminDashboard() {
     const active = activeEl instanceof HTMLInputElement ? activeEl.checked : true;
     const registrationEl = form.elements.namedItem("registrationOpen");
     const registrationOpen = registrationEl instanceof HTMLInputElement ? registrationEl.checked : true;
+    const salesEl = form.elements.namedItem("salesOpen");
+    const salesOpen = salesEl instanceof HTMLInputElement ? salesEl.checked : true;
     const priceAdultCents = parseOptionalMajorUnitsToMinor(String(fd.get("priceAdultCents") ?? ""));
     const priceChildCents = parseOptionalMajorUnitsToMinor(String(fd.get("priceChildCents") ?? ""));
     const priceConcessionCents = parseOptionalMajorUnitsToMinor(
@@ -2096,6 +2099,7 @@ export default function AdminDashboard() {
         title: title.trim(),
         active,
         registrationOpen,
+        ...(slot?.kind === DOM_ROZHDESTVA_SLOT_KIND ? { salesOpen } : {}),
         priceCents: priceCents >= 0 ? priceCents : 0,
         priceAdultCents,
         priceChildCents,
@@ -2900,6 +2904,9 @@ export default function AdminDashboard() {
                             {s.pendingReserved} · места {free}/{cap}
                             {s.kind === DOM_ROZHDESTVA_SLOT_KIND && s.registrationOpen === false ?
                               " · рег. выкл"
+                            : ""}
+                            {s.kind === DOM_ROZHDESTVA_SLOT_KIND && s.salesOpen === false ?
+                              " · продажи закрыты"
                             : ""}
                           </span>
                         </div>
@@ -4221,6 +4228,12 @@ export default function AdminDashboard() {
                           defaultChecked={s.registrationOpen !== false}
                         />
                         Открыт для регистрации печатных билетов
+                      </label>
+                    ) : null}
+                    {s.kind === DOM_ROZHDESTVA_SLOT_KIND ? (
+                      <label className="admin-check admin-check--modal">
+                        <input type="checkbox" name="salesOpen" defaultChecked={s.salesOpen !== false} />
+                        Продажи открыты (витрина и оформление)
                       </label>
                     ) : null}
                   </div>

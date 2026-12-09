@@ -22,6 +22,7 @@ const patchBody = z
     currency: z.string().min(1).max(8).optional(),
     active: z.boolean().optional(),
     registrationOpen: z.boolean().optional(),
+    salesOpen: z.boolean().optional(),
     ticketproEventId: z.string().trim().max(64).nullable().optional(),
   })
   .refine((o) => Object.values(o).some((v) => v !== undefined), {
@@ -65,6 +66,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (body.currency !== undefined) data.currency = body.currency;
   if (body.active !== undefined) data.active = body.active;
   if (body.registrationOpen !== undefined) data.registrationOpen = body.registrationOpen;
+  if (body.salesOpen !== undefined) data.salesOpen = body.salesOpen;
   if (body.ticketproEventId !== undefined) data.ticketproEventId = body.ticketproEventId || null;
 
   if (body.capacity !== undefined && body.capacity !== null) {

@@ -20,6 +20,8 @@ import {
   isDomRozhdestvaSaleOpen,
 } from "@/lib/dom-rozhdestva/schedule";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
+import { getExhibitionTimezone } from "@/lib/exhibition-time";
+import { getOccupancySheetCountForSlot } from "@/lib/occupancy-sheet";
 import { testPayAmountCents } from "@/lib/test-pay-email";
 import {
   ensureDomRozhdestvaFreePromo,
@@ -96,6 +98,14 @@ export async function createOrderCheckout(
         error: "SALES_NOT_OPEN",
       };
     }
+    if (!slot.salesOpen) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Продажи на этот сеанс закрыты",
+        error: "SALES_CLOSED",
+      };
+    }
 
     const subtotalCents = totalCentsForLines(slot, lines);
     if (subtotalCents <= 0) {
@@ -104,6 +114,10 @@ export async function createOrderCheckout(
 
     const admissions = totalAdmission(lines);
     const skipPayment = process.env.DEV_SKIP_PAYMENT === "true";
+    const sheetReserved =
+      slot.kind === DOM_ROZHDESTVA_SLOT_KIND && slot.capacity != null
+        ? await getOccupancySheetCountForSlot(slot.startsAt, getExhibitionTimezone())
+        : 0;
 
     let chargedAmountCents = subtotalCents;
 
@@ -121,7 +135,7 @@ export async function createOrderCheckout(
           },
           _sum: { quantity: true },
         });
-        const reserved = agg._sum.quantity ?? 0;
+        const reserved = (agg._sum.quantity ?? 0) + sheetReserved;
         if (reserved + admissions > locked.capacity) {
           throw new CapacityExceededError();
         }

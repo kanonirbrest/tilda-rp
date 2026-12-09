@@ -9,6 +9,7 @@ import {
 } from "@/lib/exhibition-time";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
+import { getOccupancySheetCountsForSlots } from "@/lib/occupancy-sheet";
 
 /** Календарь и времена для регистрации печатного билета. Онлайн-продажу не трогает. */
 export async function listPrintRegistrationDays(): Promise<{
@@ -27,7 +28,10 @@ export async function listPrintRegistrationDays(): Promise<{
     orderBy: { startsAt: "asc" },
     select: { id: true, capacity: true, startsAt: true },
   });
-  const stats = await slotOrderLineStatsMap(slots.map((s) => s.id));
+  const [stats, sheetCounts] = await Promise.all([
+    slotOrderLineStatsMap(slots.map((s) => s.id)),
+    getOccupancySheetCountsForSlots(slots, tz),
+  ]);
   const days: Record<string, { bookable: boolean; hover: string }> = {};
 
   for (const s of slots) {
@@ -35,7 +39,7 @@ export async function listPrintRegistrationDays(): Promise<{
     if (isWallCalendarDayBeforeToday(dk, tz, now)) continue;
     if (isWallSessionTimeBeforeNow(dk, timeKeyInTz(s.startsAt, tz), tz, now)) continue;
     const st = stats.get(s.id)!;
-    const reserved = st.soldPaid + st.pendingReserved;
+    const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
     const bookable = s.capacity == null || s.capacity - reserved > 0;
     const prev = days[dk];
     if (!prev) {
@@ -71,12 +75,15 @@ export async function listPrintRegistrationTimes(date: string): Promise<{
     orderBy: { startsAt: "asc" },
     select: { id: true, capacity: true, startsAt: true },
   });
-  const stats = await slotOrderLineStatsMap(slots.map((s) => s.id));
+  const [stats, sheetCounts] = await Promise.all([
+    slotOrderLineStatsMap(slots.map((s) => s.id)),
+    getOccupancySheetCountsForSlots(slots, tz),
+  ]);
   const times: string[] = [];
   const seen = new Set<string>();
   for (const s of slots) {
     const st = stats.get(s.id)!;
-    const reserved = st.soldPaid + st.pendingReserved;
+    const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
     if (s.capacity != null && s.capacity - reserved <= 0) continue;
     const tk = timeKeyInTz(s.startsAt, tz);
     if (seen.has(tk)) continue;

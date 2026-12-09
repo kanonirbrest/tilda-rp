@@ -1,0 +1,248 @@
+import * as XLSX from "xlsx";
+import { dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
+
+/**
+ * Чтение Google-таблицы (всех вкладок: «безнал», «групповые» и др.) для /admin/occupancy и лимитов.
+ * Ожидаемые колонки в каждом листе: [Дата сеанса, Время сеанса, Кол-во билетов/человек].
+ * Несколько строк с одной датой и временем суммируются.
+ */
+
+const DEFAULT_OCCUPANCY_SHEET_XLSX_URL =
+  "https://docs.google.com/spreadsheets/d/1jycKkAU4V4tvlDWt-WiXQV-9rY1DMb7Y1axMnFPy-H4/export?format=xlsx";
+
+const FETCH_TIMEOUT_MS = 10_000;
+/** TTL кэша книги для публичных лимитов (витрина, чекаут, регистрация QR). */
+const CACHE_TTL_MS = 60_000;
+
+export type OccupancySheetResult =
+  | { status: "ok"; byTimeKey: Map<string, number> }
+  | { status: "unavailable" };
+
+type ParsedBook = {
+  /** YYYY-MM-DD → (HH:MM → сумма) */
+  byFullDate: Map<string, Map<string, number>>;
+  /** MM-DD (когда год не указан) → (HH:MM → сумма) */
+  byMonthDay: Map<string, Map<string, number>>;
+};
+
+let cachedBook: { book: ParsedBook; fetchedAt: number } | null = null;
+let inflightFetch: Promise<ParsedBook | null> | null = null;
+
+function getSheetUrl(): string | null {
+  const raw = process.env.OCCUPANCY_SHEET_CSV_URL?.trim();
+  if (raw === "off") return null;
+  return raw || DEFAULT_OCCUPANCY_SHEET_XLSX_URL;
+}
+
+function emptyBook(): ParsedBook {
+  return { byFullDate: new Map(), byMonthDay: new Map() };
+}
+
+function addCount(outer: Map<string, Map<string, number>>, datePart: string, timeKey: string, count: number) {
+  let inner = outer.get(datePart);
+  if (!inner) {
+    inner = new Map();
+    outer.set(datePart, inner);
+  }
+  inner.set(timeKey, (inner.get(timeKey) ?? 0) + count);
+}
+
+/** Разбирает дату из ячейки в { full: "YYYY-MM-DD" } или { monthDay: "MM-DD" }. */
+function parseDateCell(raw: unknown): { full?: string; monthDay?: string } | null {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 20_000 && raw < 100_000) {
+    const parsed = XLSX.SSF.parse_date_code(raw);
+    if (!parsed) return null;
+    const yyyy = String(parsed.y).padStart(4, "0");
+    const mm = String(parsed.m).padStart(2, "0");
+    const dd = String(parsed.d).padStart(2, "0");
+    return { full: `${yyyy}-${mm}-${dd}` };
+  }
+
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  if (iso) {
+    return { full: `${iso[1]}-${iso[2]!.padStart(2, "0")}-${iso[3]!.padStart(2, "0")}` };
+  }
+
+  // Поддержка DD.MM, DD.MM.YY, DD.MM.YYYY, а также случайных двойных точек вроде 11.12..2026.
+  const dmy = /^(\d{1,2})\.+(\d{1,2})(?:\.+(\d{2,4}))?$/.exec(s);
+  if (!dmy) return null;
+  const dd = dmy[1]!.padStart(2, "0");
+  const mm = dmy[2]!.padStart(2, "0");
+  const yr = dmy[3];
+  if (yr) {
+    const fullYear = yr.length === 2 ? `20${yr}` : yr;
+    return { full: `${fullYear}-${mm}-${dd}` };
+  }
+  return { monthDay: `${mm}-${dd}` };
+}
+
+/** Нормализует время к HH:MM (поддерживает H:MM, HH:MM, HH:MM:SS и Excel-дробь суток). */
+function normalizeTimeKey(raw: unknown): string | null {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 && raw < 1) {
+    const totalMinutes = Math.round(raw * 24 * 60);
+    const hh = Math.floor(totalMinutes / 60) % 24;
+    const mm = totalMinutes % 60;
+    return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  }
+
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(raw ?? "").trim());
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+function parseTicketCount(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null;
+  }
+  const cleaned = String(raw ?? "").replace(/[\s\u00a0]/g, "");
+  if (!/^-?\d+$/.test(cleaned)) return null;
+  const n = Number.parseInt(cleaned, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+async function fetchAndParseBook(url: string): Promise<ParsedBook | null> {
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.error("[occupancy] google sheet http", res.status);
+      return null;
+    }
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (contentType.includes("text/html")) {
+      console.error("[occupancy] google sheet returned html (access denied)");
+      return null;
+    }
+
+    const buf = Buffer.from(await res.arrayBuffer());
+    const wb = XLSX.read(buf, { type: "buffer" });
+
+    const book = emptyBook();
+    for (const sheetName of wb.SheetNames) {
+      const sheet = wb.Sheets[sheetName];
+      if (!sheet) continue;
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true });
+      for (const cols of rows) {
+        if (!Array.isArray(cols) || cols.length < 3) continue;
+        const parsedDate = parseDateCell(cols[0]);
+        if (!parsedDate) continue;
+        const timeKey = normalizeTimeKey(cols[1]);
+        if (!timeKey) continue;
+        const count = parseTicketCount(cols[2]);
+        if (count == null) continue;
+        if (parsedDate.full) {
+          addCount(book.byFullDate, parsedDate.full, timeKey, count);
+        } else if (parsedDate.monthDay) {
+          addCount(book.byMonthDay, parsedDate.monthDay, timeKey, count);
+        }
+      }
+    }
+
+    cachedBook = { book, fetchedAt: Date.now() };
+    return book;
+  } catch (err) {
+    console.error("[occupancy] google sheet error", err instanceof Error ? err.message : "UNKNOWN");
+    return null;
+  }
+}
+
+async function getBook(opts?: { fresh?: boolean }): Promise<ParsedBook | null> {
+  const url = getSheetUrl();
+  if (!url) return emptyBook();
+
+  const fresh = opts?.fresh ?? false;
+  if (!fresh && cachedBook && Date.now() - cachedBook.fetchedAt < CACHE_TTL_MS) {
+    return cachedBook.book;
+  }
+
+  if (!fresh && inflightFetch) {
+    const res = await inflightFetch;
+    return res ?? cachedBook?.book ?? null;
+  }
+
+  const p = fetchAndParseBook(url);
+  if (!fresh) {
+    inflightFetch = p;
+    try {
+      const res = await p;
+      return res ?? cachedBook?.book ?? null;
+    } finally {
+      if (inflightFetch === p) inflightFetch = null;
+    }
+  }
+  return p;
+}
+
+function getByTimeKeyForDate(book: ParsedBook, targetDate: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const fullMap = book.byFullDate.get(targetDate);
+  if (fullMap) {
+    for (const [tk, n] of fullMap) out.set(tk, (out.get(tk) ?? 0) + n);
+  }
+  const mdMap = book.byMonthDay.get(targetDate.slice(5));
+  if (mdMap) {
+    for (const [tk, n] of mdMap) out.set(tk, (out.get(tk) ?? 0) + n);
+  }
+  return out;
+}
+
+function getCountForDateAndTime(book: ParsedBook, dateKey: string, timeKey: string): number {
+  const a = book.byFullDate.get(dateKey)?.get(timeKey) ?? 0;
+  const b = book.byMonthDay.get(dateKey.slice(5))?.get(timeKey) ?? 0;
+  return a + b;
+}
+
+/**
+ * Загружает Google-таблицу (все листы) и суммирует количество билетов по времени (HH:MM)
+ * для указанной даты YYYY-MM-DD. Для /admin/occupancy вызывается с fresh: true.
+ */
+export async function loadOccupancySheetForDate(
+  targetDate: string,
+  opts?: { fresh?: boolean },
+): Promise<OccupancySheetResult> {
+  const book = await getBook(opts);
+  if (!book) return { status: "unavailable" };
+  return { status: "ok", byTimeKey: getByTimeKeyForDate(book, targetDate) };
+}
+
+/**
+ * Возвращает Map<slotId, count> из Google-таблицы для списка слотов Дома Рождества (с кэшем 60 с).
+ * При недоступности таблицы использует последний кэш или 0, чтобы не ломать витрину.
+ */
+export async function getOccupancySheetCountsForSlots(
+  slots: Array<{ id: string; startsAt: Date }>,
+  tz: string,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (slots.length === 0) return out;
+  const book = await getBook({ fresh: false });
+  if (!book) return out;
+  for (const s of slots) {
+    const dk = dateKeyInTz(s.startsAt, tz);
+    const tk = timeKeyInTz(s.startsAt, tz);
+    const count = getCountForDateAndTime(book, dk, tk);
+    if (count > 0) out.set(s.id, count);
+  }
+  return out;
+}
+
+/**
+ * Возвращает количество билетов из Google-таблицы для одного слота (с кэшем 60 с).
+ * Вызывать до prisma.$transaction, чтобы не держать row lock во время сетевого запроса.
+ */
+export async function getOccupancySheetCountForSlot(startsAt: Date, tz: string): Promise<number> {
+  const book = await getBook({ fresh: false });
+  if (!book) return 0;
+  return getCountForDateAndTime(book, dateKeyInTz(startsAt, tz), timeKeyInTz(startsAt, tz));
+}

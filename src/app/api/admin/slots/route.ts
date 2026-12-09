@@ -77,6 +77,7 @@ export async function GET(req: Request) {
       currency: s.currency,
       active: s.active,
       registrationOpen: s.registrationOpen,
+      salesOpen: s.salesOpen,
       ticketproEventId: s.ticketproEventId,
     };
   });

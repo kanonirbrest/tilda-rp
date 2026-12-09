@@ -108,6 +108,13 @@ export async function GET(req: Request) {
         400,
       );
     }
+    if (!slot.salesOpen) {
+      return jsonPublicReadResponse(
+        req,
+        { error: "SALES_CLOSED", hint: "Продажи на этот сеанс закрыты" },
+        400,
+      );
+    }
     const lines = buildLinesFromCounts(slot, { adult, child, concession });
     const totalCents = totalCentsForLines(slot, lines);
     const currency = slot.currency || "BYN";

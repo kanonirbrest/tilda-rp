@@ -5,6 +5,8 @@ import { findOrCreateCustomerByEmail } from "@/lib/customer-upsert";
 import { applyMarketingConsentAtCheckout } from "@/lib/marketing-consent";
 import { resolveCheckoutSlot } from "@/lib/resolve-checkout-slot";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
+import { getExhibitionTimezone } from "@/lib/exhibition-time";
+import { getOccupancySheetCountForSlot } from "@/lib/occupancy-sheet";
 import { unitPriceCents } from "@/lib/slot-pricing";
 import {
   PrintTicketError,
@@ -61,6 +63,10 @@ export async function registerPrintTicket(input: {
   const name = input.name.replace(/\s+/g, " ").trim();
   const email = input.email.trim().toLowerCase();
   const phone = input.phone.replace(/\s+/g, " ").trim();
+  const sheetReserved =
+    slot.capacity != null
+      ? await getOccupancySheetCountForSlot(slot.startsAt, getExhibitionTimezone())
+      : 0;
 
   const orderId = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw(Prisma.sql`SELECT id FROM "Ticket" WHERE id = ${ticket.id} FOR UPDATE`);
@@ -90,7 +96,7 @@ export async function registerPrintTicket(input: {
         },
         _sum: { quantity: true },
       });
-      const reserved = agg._sum.quantity ?? 0;
+      const reserved = (agg._sum.quantity ?? 0) + sheetReserved;
       if (reserved + 1 > lockedSlot.capacity) {
         throw new CapacityExceededError();
       }
