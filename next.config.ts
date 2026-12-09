@@ -38,11 +38,19 @@ const nextConfig: NextConfig = {
      * Переезд: на Render задаём REDIRECT_TO_BASE_URL (например https://tickets.domrp.by).
      * Все пути кроме корня уходят на новый домен с сохранением пути и query (QR, PDF, вход персонала).
      * Корень `/` не редиректим: по нему Render проверяет здоровье сервиса.
+     * Вебхук bePaid (`/api/webhooks/bepaid`) не редиректим: платёжный сервис не следует за 308,
+     * а оплаты по заказам, созданным на Render до переезда, должны доходить до Render.
      * На hoster.by переменную не задаём — редиректа нет.
      */
     const moveTo = process.env.REDIRECT_TO_BASE_URL?.trim().replace(/\/$/, "");
     if (moveTo) {
-      return [{ source: "/:path+", destination: `${moveTo}/:path+`, permanent: true }];
+      return [
+        {
+          source: "/:path((?!api/webhooks(?:/|$)).+)",
+          destination: `${moveTo}/:path`,
+          permanent: true,
+        },
+      ];
     }
     return [
       { source: "/tickets", destination: "/buy-tickets", permanent: true },
