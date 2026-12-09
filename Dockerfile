@@ -13,6 +13,10 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# redirects() в next.config.ts читаются при сборке: REDIRECT_TO_BASE_URL (переезд с Render) должна попасть в build-time.
+# На Render переменная передаётся как build arg; на hoster.by её нет — редиректа не будет.
+ARG REDIRECT_TO_BASE_URL
+ENV REDIRECT_TO_BASE_URL=$REDIRECT_TO_BASE_URL
 RUN npx prisma generate
 RUN npm run build
 
