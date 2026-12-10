@@ -56,6 +56,7 @@ export async function listPrintRegistrationTimes(date: string): Promise<{
   timezone: string;
   date: string;
   times: string[];
+  soldOutTimes?: string[];
 }> {
   const tz = getExhibitionTimezone();
   if (isWallCalendarDayBeforeToday(date, tz)) {
@@ -81,15 +82,23 @@ export async function listPrintRegistrationTimes(date: string): Promise<{
   ]);
   const times: string[] = [];
   const seen = new Set<string>();
+  const soldOutSet = new Set<string>();
   for (const s of slots) {
+    const tk = timeKeyInTz(s.startsAt, tz);
+    if (isWallSessionTimeBeforeNow(date, tk, tz)) continue;
     const st = stats.get(s.id)!;
     const reserved = st.soldPaid + st.pendingReserved + (extraReserved.get(s.id) ?? 0);
-    if (s.capacity != null && s.capacity - reserved <= 0) continue;
-    const tk = timeKeyInTz(s.startsAt, tz);
+    if (s.capacity != null && s.capacity - reserved <= 0) {
+      if (!seen.has(tk)) soldOutSet.add(tk);
+      continue;
+    }
+    soldOutSet.delete(tk);
     if (seen.has(tk)) continue;
-    if (isWallSessionTimeBeforeNow(date, tk, tz)) continue;
     seen.add(tk);
     times.push(tk);
   }
-  return { timezone: tz, date, times };
+  const soldOutTimes = [...soldOutSet].sort();
+  return soldOutTimes.length > 0
+    ? { timezone: tz, date, times, soldOutTimes }
+    : { timezone: tz, date, times };
 }

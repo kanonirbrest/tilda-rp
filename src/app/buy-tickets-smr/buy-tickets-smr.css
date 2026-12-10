@@ -220,6 +220,35 @@
   cursor: not-allowed;
 }
 
+.sv2-time-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.sv2-time-wrap--sold-out::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(15, 10, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 10;
+}
+
+.sv2-time-wrap--sold-out:hover::after {
+  opacity: 1;
+}
+
 .sv2-gift-btn {
   display: inline-flex;
   align-items: center;

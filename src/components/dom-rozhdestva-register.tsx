@@ -16,7 +16,20 @@ type CalendarResponse = {
   hint?: string;
 };
 
-type DaySlotsResponse = { times: string[]; error?: string; hint?: string };
+type DaySlotsResponse = { times: string[]; soldOutTimes?: string[]; error?: string; hint?: string };
+
+type TimeSlotOption = {
+  time: string;
+  soldOut: boolean;
+};
+
+function mergeDaySlotOptions(times: string[], soldOutTimes?: string[]): TimeSlotOption[] {
+  const soldSet = new Set(Array.isArray(soldOutTimes) ? soldOutTimes : []);
+  const all = new Set<string>([...times, ...soldSet]);
+  return [...all]
+    .sort()
+    .map((t) => ({ time: t, soldOut: !times.includes(t) && soldSet.has(t) }));
+}
 
 type TicketView = {
   status: "unregistered" | "registered" | "used";
@@ -168,7 +181,7 @@ export function DomRozhdestvaRegister({ initialToken }: { initialToken: string }
   const [monthGroups, setMonthGroups] = useState<MonthGroup[]>([]);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
-  const [times, setTimes] = useState<string[]>([]);
+  const [times, setTimes] = useState<TimeSlotOption[]>([]);
   const [timesLoading, setTimesLoading] = useState(false);
 
   const [name, setName] = useState("");
@@ -257,7 +270,7 @@ export function DomRozhdestvaRegister({ initialToken }: { initialToken: string }
       const j = await readResponseJson<DaySlotsResponse>(r);
       if (!r.ok) throw new Error(j.hint || j.error || "day-slots");
       const list = Array.isArray(j.times) ? j.times : [];
-      setTimes(list);
+      setTimes(mergeDaySlotOptions(list, j.soldOutTimes));
       setTime((prev) => (prev && list.includes(prev) ? prev : (list[0] ?? "")));
     } catch {
       setTimes([]);
@@ -459,23 +472,41 @@ export function DomRozhdestvaRegister({ initialToken }: { initialToken: string }
                       <p className="nom-plain-msg nom-plain-msg--muted">На этот день нет сеансов.</p>
                     ) : (
                       <div className="sv2-times" role="group" aria-label="Время сеанса">
-                        {times.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            className={["sv2-time", time === t ? "sv2-time--selected" : ""]
-                              .filter(Boolean)
-                              .join(" ")}
-                            aria-pressed={time === t}
-                            disabled={busy}
-                            onClick={() => {
-                              setTime(t);
-                              setFormError("");
-                            }}
-                          >
-                            {t}
-                          </button>
-                        ))}
+                        {times.map(({ time: t, soldOut }) =>
+                          soldOut ? (
+                            <span
+                              key={t}
+                              className="sv2-time-wrap sv2-time-wrap--sold-out"
+                              title="Мест нет"
+                              data-tooltip="Мест нет"
+                            >
+                              <button
+                                type="button"
+                                className="sv2-time sv2-time--sold-out"
+                                aria-label={`${t} — мест нет`}
+                                disabled
+                              >
+                                {t}
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              key={t}
+                              type="button"
+                              className={["sv2-time", time === t ? "sv2-time--selected" : ""]
+                                .filter(Boolean)
+                                .join(" ")}
+                              aria-pressed={time === t}
+                              disabled={busy}
+                              onClick={() => {
+                                setTime(t);
+                                setFormError("");
+                              }}
+                            >
+                              {t}
+                            </button>
+                          ),
+                        )}
                       </div>
                     )}
                   </section>

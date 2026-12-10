@@ -94,18 +94,24 @@ export async function GET(req: Request) {
   ]);
   const seen = new Set<string>();
   const times: string[] = [];
+  const soldOutSet = new Set<string>();
   /** Для сеансов-мероприятий: HH:MM начала → подпись диапазона из title слота («22:00 - 03:00»). */
   const sessionLabels: Record<string, string> = {};
 
   for (const s of slots) {
+    const tk = timeKeyInTz(s.startsAt, tz);
+    if (hidePastTimes && isWallSessionTimeBeforeNow(date, tk, tz)) continue;
+
     const st = stats.get(s.id)!;
     const reserved = st.soldPaid + st.pendingReserved + (extraReserved.get(s.id) ?? 0);
     const bookable = s.capacity == null || s.capacity - reserved > 0;
-    if (!bookable) continue;
+    if (!bookable) {
+      if (!seen.has(tk)) soldOutSet.add(tk);
+      continue;
+    }
 
-    const tk = timeKeyInTz(s.startsAt, tz);
+    soldOutSet.delete(tk);
     if (seen.has(tk)) continue;
-    if (hidePastTimes && isWallSessionTimeBeforeNow(date, tk, tz)) continue;
     seen.add(tk);
     times.push(tk);
 
@@ -115,13 +121,18 @@ export async function GET(req: Request) {
     }
   }
 
+  const soldOutTimes = [...soldOutSet].sort();
   const payload: {
     timezone: string;
     date: string;
     kind: string;
     times: string[];
+    soldOutTimes?: string[];
     sessionLabels?: Record<string, string>;
   } = { timezone: tz, date, kind: slotKind, times };
+  if (soldOutTimes.length > 0) {
+    payload.soldOutTimes = soldOutTimes;
+  }
   if (isEventSessionSlotKind(slotKind) && Object.keys(sessionLabels).length > 0) {
     payload.sessionLabels = sessionLabels;
   }
