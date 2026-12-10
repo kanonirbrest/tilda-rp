@@ -23,16 +23,12 @@ export const DOM_ROZHDESTVA_CONCESSION_CENTS = 30_00;
 export const DOM_ROZHDESTVA_PRICE_V2_AT = new Date("2026-11-13T12:00:00.000Z");
 
 /** Лимит на сеанс. Штатный Slot.capacity: гонка на 1–2 билета допустима. */
-export const DOM_ROZHDESTVA_CAPACITY = 300;
+export const DOM_ROZHDESTVA_CAPACITY = 250;
 
 /**
- * 25 декабря — 100 на время предпродажи, потом вернуть 300.
  * 19 декабря в списке не было — слоты не создаём.
  * 31.12 — 12:00–14:00. 01.01 — 12:00–18:00. В остальные дни последний сеанс 18:00.
  */
-const CAPACITY_BY_DATE: Record<string, number> = {
-  "2026-12-25": 100,
-};
 
 const WEEKDAY_DATES = [
   "2026-12-09",
@@ -140,10 +136,6 @@ export type DomRozhdestvaSession = {
   priceConcessionCents: number;
 };
 
-function capacityForDate(date: string): number {
-  return CAPACITY_BY_DATE[date] ?? DOM_ROZHDESTVA_CAPACITY;
-}
-
 function sessionsForDates(
   dates: readonly string[],
   hours: readonly string[],
@@ -151,13 +143,12 @@ function sessionsForDates(
 ): DomRozhdestvaSession[] {
   const out: DomRozhdestvaSession[] = [];
   for (const date of dates) {
-    const capacity = capacityForDate(date);
     for (const time of hours) {
       if (EXCLUDED_SESSIONS[date]?.includes(time)) continue;
       out.push({
         date,
         time,
-        capacity,
+        capacity: DOM_ROZHDESTVA_CAPACITY,
         priceAdultCents: prices.priceAdultCents,
         priceChildCents: prices.priceChildCents,
         priceConcessionCents: prices.priceConcessionCents,
