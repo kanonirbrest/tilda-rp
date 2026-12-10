@@ -9,7 +9,7 @@ import {
 } from "@/lib/exhibition-time";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
-import { getOccupancySheetCountsForSlots } from "@/lib/occupancy-sheet";
+import { extraOccupancyForSlots } from "@/lib/slot-external-occupancy";
 
 /** Календарь и времена для регистрации печатного билета. Онлайн-продажу не трогает. */
 export async function listPrintRegistrationDays(): Promise<{
@@ -26,11 +26,11 @@ export async function listPrintRegistrationDays(): Promise<{
       registrationOpen: true,
     },
     orderBy: { startsAt: "asc" },
-    select: { id: true, capacity: true, startsAt: true },
+    select: { id: true, capacity: true, startsAt: true, ticketproEventId: true },
   });
-  const [stats, sheetCounts] = await Promise.all([
+  const [stats, extraReserved] = await Promise.all([
     slotOrderLineStatsMap(slots.map((s) => s.id)),
-    getOccupancySheetCountsForSlots(slots, tz),
+    extraOccupancyForSlots(slots, tz, "cached"),
   ]);
   const days: Record<string, { bookable: boolean; hover: string }> = {};
 
@@ -39,7 +39,7 @@ export async function listPrintRegistrationDays(): Promise<{
     if (isWallCalendarDayBeforeToday(dk, tz, now)) continue;
     if (isWallSessionTimeBeforeNow(dk, timeKeyInTz(s.startsAt, tz), tz, now)) continue;
     const st = stats.get(s.id)!;
-    const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
+    const reserved = st.soldPaid + st.pendingReserved + (extraReserved.get(s.id) ?? 0);
     const bookable = s.capacity == null || s.capacity - reserved > 0;
     const prev = days[dk];
     if (!prev) {
@@ -73,17 +73,17 @@ export async function listPrintRegistrationTimes(date: string): Promise<{
       startsAt: { gte: range.start, lte: range.end },
     },
     orderBy: { startsAt: "asc" },
-    select: { id: true, capacity: true, startsAt: true },
+    select: { id: true, capacity: true, startsAt: true, ticketproEventId: true },
   });
-  const [stats, sheetCounts] = await Promise.all([
+  const [stats, extraReserved] = await Promise.all([
     slotOrderLineStatsMap(slots.map((s) => s.id)),
-    getOccupancySheetCountsForSlots(slots, tz),
+    extraOccupancyForSlots(slots, tz, "fetch"),
   ]);
   const times: string[] = [];
   const seen = new Set<string>();
   for (const s of slots) {
     const st = stats.get(s.id)!;
-    const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
+    const reserved = st.soldPaid + st.pendingReserved + (extraReserved.get(s.id) ?? 0);
     if (s.capacity != null && s.capacity - reserved <= 0) continue;
     const tk = timeKeyInTz(s.startsAt, tz);
     if (seen.has(tk)) continue;

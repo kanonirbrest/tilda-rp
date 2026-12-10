@@ -20,8 +20,7 @@ import {
   isDomRozhdestvaSaleOpen,
 } from "@/lib/dom-rozhdestva/schedule";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
-import { getExhibitionTimezone } from "@/lib/exhibition-time";
-import { getOccupancySheetCountForSlot } from "@/lib/occupancy-sheet";
+import { extraOccupancyForSlot } from "@/lib/slot-external-occupancy";
 import { testPayAmountCents } from "@/lib/test-pay-email";
 import {
   ensureDomRozhdestvaFreePromo,
@@ -64,7 +63,7 @@ export type CreateOrderCheckoutErr = {
 
 /**
  * Создание заказа и редирект на success или bePaid. Общая логика для POST /api/orders и GET /pay.
- * Лимит мест: сумма quantity по OrderLine заказов со статусом PENDING и PAID для этого слота.
+ * Лимит мест: сумма quantity по OrderLine заказов PENDING+PAID плюс таблица и Ticketpro (Дом Рождества).
  * Просроченные PENDING (см. PENDING_ORDER_TTL_MINUTES) переводятся в CANCELLED лениво при этом запросе.
  */
 export async function createOrderCheckout(
@@ -114,10 +113,8 @@ export async function createOrderCheckout(
 
     const admissions = totalAdmission(lines);
     const skipPayment = process.env.DEV_SKIP_PAYMENT === "true";
-    const sheetReserved =
-      slot.kind === DOM_ROZHDESTVA_SLOT_KIND && slot.capacity != null
-        ? await getOccupancySheetCountForSlot(slot.startsAt, getExhibitionTimezone())
-        : 0;
+    const extraReserved =
+      slot.capacity != null ? await extraOccupancyForSlot(slot) : 0;
 
     let chargedAmountCents = subtotalCents;
 
@@ -135,7 +132,7 @@ export async function createOrderCheckout(
           },
           _sum: { quantity: true },
         });
-        const reserved = (agg._sum.quantity ?? 0) + sheetReserved;
+        const reserved = (agg._sum.quantity ?? 0) + extraReserved;
         if (reserved + admissions > locked.capacity) {
           throw new CapacityExceededError();
         }

@@ -3,8 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { fulfillPaidOrder } from "@/lib/fulfill-order";
 import { createPublicTicketToken } from "@/lib/ticket-token";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
-import { getExhibitionTimezone } from "@/lib/exhibition-time";
-import { getOccupancySheetCountForSlot } from "@/lib/occupancy-sheet";
+import { extraOccupancyForSlot } from "@/lib/slot-external-occupancy";
 import { unitPriceCents } from "@/lib/slot-pricing";
 
 export type DomInviteContact = {
@@ -42,10 +41,7 @@ export async function issueDomRozhdestvaInvite(
   const phone = contact.phone?.replace(/\s+/g, " ").trim() || "не указан";
   const sendEmail = contact.deliver === "email";
   const priceCents = unitPriceCents(slot, "ADULT");
-  const sheetReserved =
-    slot.capacity != null
-      ? await getOccupancySheetCountForSlot(slot.startsAt, getExhibitionTimezone())
-      : 0;
+  const extraReserved = slot.capacity != null ? await extraOccupancyForSlot(slot) : 0;
 
   const orderId = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw(Prisma.sql`SELECT id FROM "Slot" WHERE id = ${slot.id} FOR UPDATE`);
@@ -61,7 +57,7 @@ export async function issueDomRozhdestvaInvite(
         },
         _sum: { quantity: true },
       });
-      const reserved = (agg._sum.quantity ?? 0) + sheetReserved;
+      const reserved = (agg._sum.quantity ?? 0) + extraReserved;
       if (reserved + 1 > locked.capacity) {
         throw new DomInviteCapacityError();
       }

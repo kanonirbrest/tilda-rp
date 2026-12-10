@@ -1,7 +1,12 @@
 import { prisma } from "@/lib/prisma";
+import { extraOccupancyForSlot } from "@/lib/slot-external-occupancy";
 
-/** Сумма quantity по заказам PENDING + PAID для слота (как при проверке вместимости). */
+/** Занято на слоте: PENDING + PAID плюс таблица и Ticketpro (как при проверке вместимости). */
 export async function reservedSeatsForSlot(slotId: string): Promise<number> {
+  const slot = await prisma.slot.findUnique({
+    where: { id: slotId },
+    select: { id: true, kind: true, startsAt: true, ticketproEventId: true },
+  });
   const agg = await prisma.orderLine.aggregate({
     where: {
       order: {
@@ -11,5 +16,6 @@ export async function reservedSeatsForSlot(slotId: string): Promise<number> {
     },
     _sum: { quantity: true },
   });
-  return agg._sum.quantity ?? 0;
+  const extra = slot ? await extraOccupancyForSlot(slot) : 0;
+  return (agg._sum.quantity ?? 0) + extra;
 }

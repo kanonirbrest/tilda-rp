@@ -148,8 +148,11 @@ type GlobalTicketpro = {
   session?: TicketproSession;
   loginInFlight?: Promise<TicketproSession>;
   statCache?: Map<string, { at: number; value: TicketproEventStat }>;
+  statInflight?: Map<string, Promise<TicketproEventStat>>;
   eventsCache?: { at: number; value: TicketproEvent[] };
 };
+
+const STAT_FETCH_CONCURRENCY = 8;
 
 /** Мероприятие из списка. dateTimeFrom — как отдаёт Ticketpro, «YYYY-MM-DD HH:MM:SS» (минское время). */
 export type TicketproEvent = {
@@ -293,9 +296,13 @@ export async function getTicketproEventStat(eventId: string): Promise<TicketproE
   const cfg = getTicketproConfig();
   if (!cfg) throw new TicketproError("NOT_CONFIGURED", "Ticketpro не настроен");
 
-  const cache = state.statCache!;
+  const cache = (state.statCache ??= new Map());
   const hit = cache.get(eventId);
   if (hit && Date.now() - hit.at < STATS_CACHE_MS) return hit.value;
+
+  const inflight = (state.statInflight ??= new Map());
+  const pending = inflight.get(eventId);
+  if (pending) return pending;
 
   const run = async (): Promise<TicketproEventStat> => {
     const session = await getSession(cfg);
@@ -310,16 +317,89 @@ export async function getTicketproEventStat(eventId: string): Promise<TicketproE
     }
   };
 
-  let value: TicketproEventStat;
-  try {
-    value = await run();
-  } catch (err) {
-    if (err instanceof TicketproError && (err.code === "NETWORK" || err.code === "TIMEOUT")) {
+  const fetchFresh = async (): Promise<TicketproEventStat> => {
+    let value: TicketproEventStat;
+    try {
       value = await run();
-    } else {
-      throw err;
+    } catch (err) {
+      if (err instanceof TicketproError && (err.code === "NETWORK" || err.code === "TIMEOUT")) {
+        value = await run();
+      } else {
+        throw err;
+      }
     }
+    cache.set(eventId, { at: Date.now(), value });
+    return value;
+  };
+
+  const promise = fetchFresh().finally(() => {
+    inflight.delete(eventId);
+  });
+  inflight.set(eventId, promise);
+  return promise;
+}
+
+function cachedTicketproSoldCount(eventId: string): number | null {
+  const hit = state.statCache?.get(eventId);
+  return hit ? hit.value.soldCount : null;
+}
+
+/**
+ * Проданные в Ticketpro (sold_count, как в /admin/occupancy).
+ * Нет id, нет конфига, ошибка без кэша — 0, чтобы не ронять витрину.
+ */
+export async function getTicketproSoldCountSafe(
+  eventId: string | null | undefined,
+): Promise<number> {
+  const id = eventId?.trim();
+  if (!id || !getTicketproConfig()) return 0;
+  try {
+    return (await getTicketproEventStat(id)).soldCount;
+  } catch (err) {
+    const stale = cachedTicketproSoldCount(id);
+    if (stale != null) return stale;
+    console.error("[ticketpro] sold count", err instanceof TicketproError ? err.code : "UNKNOWN");
+    return 0;
   }
-  cache.set(eventId, { at: Date.now(), value });
-  return value;
+}
+
+/** Только кэш, без запроса. Для календаря на все даты. */
+export function getTicketproSoldCountCached(eventId: string | null | undefined): number {
+  const id = eventId?.trim();
+  if (!id) return 0;
+  return cachedTicketproSoldCount(id) ?? 0;
+}
+
+async function poolMap<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  if (items.length === 0) return;
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const item = items[i++]!;
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+/** Map<slotId, soldCount>. fetch — запрос (чекаут, день); cached — только кэш (календарь). */
+export async function getTicketproSoldCountsForSlots(
+  slots: Array<{ id: string; ticketproEventId: string | null }>,
+  mode: "fetch" | "cached" = "fetch",
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (slots.length === 0) return out;
+  if (mode === "cached" || !getTicketproConfig()) {
+    for (const s of slots) {
+      const n = getTicketproSoldCountCached(s.ticketproEventId);
+      if (n > 0) out.set(s.id, n);
+    }
+    return out;
+  }
+
+  await poolMap(slots, STAT_FETCH_CONCURRENCY, async (s) => {
+    const n = await getTicketproSoldCountSafe(s.ticketproEventId);
+    if (n > 0) out.set(s.id, n);
+  });
+  return out;
 }

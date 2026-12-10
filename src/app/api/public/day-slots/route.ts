@@ -21,7 +21,7 @@ import {
 } from "@/lib/dom-rozhdestva/schedule";
 import { DOM_ROZHDESTVA_SLOT_KIND, isEventSessionSlotKind, normalizeSlotKind } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
-import { getOccupancySheetCountsForSlots } from "@/lib/occupancy-sheet";
+import { extraOccupancyForSlots } from "@/lib/slot-external-occupancy";
 
 export async function OPTIONS(req: Request) {
   return new NextResponse(null, { status: 204, headers: publicReadCorsHeaders(req) });
@@ -83,13 +83,13 @@ export async function GET(req: Request) {
       startsAt: { gte: range.start, lte: range.end },
     },
     orderBy: { startsAt: "asc" },
-    select: { id: true, capacity: true, startsAt: true, title: true },
+    select: { id: true, capacity: true, startsAt: true, title: true, ticketproEventId: true },
   });
 
-  const [stats, sheetCounts] = await Promise.all([
+  const [stats, extraReserved] = await Promise.all([
     slotOrderLineStatsMap(slots.map((s) => s.id)),
     slotKind === DOM_ROZHDESTVA_SLOT_KIND
-      ? getOccupancySheetCountsForSlots(slots, tz)
+      ? extraOccupancyForSlots(slots, tz, "fetch")
       : Promise.resolve(new Map<string, number>()),
   ]);
   const seen = new Set<string>();
@@ -99,7 +99,7 @@ export async function GET(req: Request) {
 
   for (const s of slots) {
     const st = stats.get(s.id)!;
-    const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
+    const reserved = st.soldPaid + st.pendingReserved + (extraReserved.get(s.id) ?? 0);
     const bookable = s.capacity == null || s.capacity - reserved > 0;
     if (!bookable) continue;
 

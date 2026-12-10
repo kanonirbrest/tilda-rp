@@ -17,7 +17,7 @@ import {
 } from "@/lib/dom-rozhdestva/schedule";
 import { DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
-import { getOccupancySheetCountsForSlots } from "@/lib/occupancy-sheet";
+import { extraOccupancyForSlots } from "@/lib/slot-external-occupancy";
 
 type DayAgg = {
   bookable: boolean;
@@ -55,13 +55,13 @@ export async function GET(req: Request) {
     const slots = await prisma.slot.findMany({
       where: { active: true, salesOpen: true, kind: slotKind, giftOpenDate: false },
       orderBy: { startsAt: "asc" },
-      select: { id: true, capacity: true, startsAt: true },
+      select: { id: true, capacity: true, startsAt: true, ticketproEventId: true },
     });
 
-    const [stats, sheetCounts] = await Promise.all([
+    const [stats, extraReserved] = await Promise.all([
       slotOrderLineStatsMap(slots.map((s) => s.id)),
       slotKind === DOM_ROZHDESTVA_SLOT_KIND
-        ? getOccupancySheetCountsForSlots(slots, tz)
+        ? extraOccupancyForSlots(slots, tz, "cached")
         : Promise.resolve(new Map<string, number>()),
     ]);
 
@@ -83,7 +83,7 @@ export async function GET(req: Request) {
         if (isWallSessionTimeBeforeNow(dk, timeKeyInTz(s.startsAt, tz), tz, now)) continue;
       }
       const st = stats.get(s.id)!;
-      const reserved = st.soldPaid + st.pendingReserved + (sheetCounts.get(s.id) ?? 0);
+      const reserved = st.soldPaid + st.pendingReserved + (extraReserved.get(s.id) ?? 0);
       const agg = ensure(dk);
       if (!agg.lastSlotStartsAt || s.startsAt > agg.lastSlotStartsAt) {
         agg.lastSlotStartsAt = s.startsAt;
