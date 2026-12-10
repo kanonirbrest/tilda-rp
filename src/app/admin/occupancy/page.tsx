@@ -122,6 +122,12 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
         </div>
         <div className="admin-stats-kpi__label">Группы</div>
       </div>
+      <div className="admin-stats-kpi__card">
+        <div className="admin-stats-kpi__value occ-kpi-small">
+          {totals.cashDeskSheetUnavailable ? "н/д" : totals.cashDeskSheetSold}
+        </div>
+        <div className="admin-stats-kpi__label">Касса</div>
+      </div>
       <div className="admin-stats-kpi__card occ-card--muted">
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.unpaid}</div>
         <div className="admin-stats-kpi__label">Не оплачено (не в занятости)</div>
@@ -161,6 +167,9 @@ function SlotRowView({ slot }: { slot: OccupancySlot }) {
       </td>
       <td data-label="Группы" className="occ-table-num">
         <SheetCell sheet={slot.groupsSheet} />
+      </td>
+      <td data-label="Касса" className="occ-table-num">
+        <SheetCell sheet={slot.cashDeskSheet} />
       </td>
       <td data-label="Не оплачено" className="occ-table-num occ-cell--muted" title="В занятость не входит">
         {slot.unpaid}
@@ -386,6 +395,7 @@ export default function OccupancyPage() {
                       <th>Ticketpro: продано</th>
                       <th>Безнал</th>
                       <th>Группы</th>
+                      <th>Касса</th>
                       <th>Не оплачено</th>
                     </tr>
                   </thead>
@@ -406,12 +416,18 @@ export default function OccupancyPage() {
 
             {data.totals.cashSheetUnavailable ? (
               <div className="admin-alert admin-alert--err">
-                Google-таблица (безнал) недоступна. Итог «занято» неполный.
+                Google-таблица (безнал/группы) недоступна. Итог «занято» неполный.
+              </div>
+            ) : null}
+
+            {data.totals.cashDeskSheetUnavailable ? (
+              <div className="admin-alert admin-alert--err">
+                Google-таблица продаж кассы недоступна. Итог «занято» неполный.
               </div>
             ) : null}
 
             <p className="admin-hint admin-hint--tight">
-              Занято = QR-билеты + билеты наши + Ticketpro + безнал + группы (из Google-таблицы), только
+              Занято = QR-билеты + билеты наши + Ticketpro + безнал + группы + касса (из Google-таблиц), только
               оплаченные и без возвратов. Неоплаченные в занятость не входят. Данные обновляются по кнопке «Обновить» и
               автоматически раз в 30 с.
             </p>

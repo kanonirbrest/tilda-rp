@@ -10,6 +10,8 @@ import { dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
 
 const DEFAULT_OCCUPANCY_SHEET_XLSX_URL =
   "https://docs.google.com/spreadsheets/d/1jycKkAU4V4tvlDWt-WiXQV-9rY1DMb7Y1axMnFPy-H4/export?format=xlsx";
+const DEFAULT_CASH_DESK_SHEET_XLSX_URL =
+  "https://docs.google.com/spreadsheets/d/1HfvLFxM8T-tqV8yS0vAZ2BgoXxL5ncIMi8fWj9x_t1Q/export?format=xlsx";
 
 const FETCH_TIMEOUT_MS = 10_000;
 /** TTL кэша книги для публичных лимитов (витрина, чекаут, регистрация QR). */
@@ -17,6 +19,10 @@ const CACHE_TTL_MS = 60_000;
 
 export type OccupancySheetResult =
   | { status: "ok"; cashByTimeKey: Map<string, number>; groupsByTimeKey: Map<string, number> }
+  | { status: "unavailable" };
+
+export type CashDeskSheetResult =
+  | { status: "ok"; byTimeKey: Map<string, number> }
   | { status: "unavailable" };
 
 type SheetBucket = {
@@ -36,10 +42,19 @@ type ParsedBook = {
 let cachedBook: { book: ParsedBook; fetchedAt: number } | null = null;
 let inflightFetch: Promise<ParsedBook | null> | null = null;
 
+let cachedCashDesk: { bucket: SheetBucket; fetchedAt: number } | null = null;
+let inflightCashDeskFetch: Promise<SheetBucket | null> | null = null;
+
 function getSheetUrl(): string | null {
   const raw = process.env.OCCUPANCY_SHEET_CSV_URL?.trim();
   if (raw === "off") return null;
   return raw || DEFAULT_OCCUPANCY_SHEET_XLSX_URL;
+}
+
+function getCashDeskSheetUrl(): string | null {
+  const raw = process.env.CASH_DESK_SHEET_CSV_URL?.trim();
+  if (raw === "off") return null;
+  return raw || DEFAULT_CASH_DESK_SHEET_XLSX_URL;
 }
 
 function emptyBucket(): SheetBucket {
@@ -243,8 +258,100 @@ export async function loadOccupancySheetForDate(
   };
 }
 
+async function fetchAndParseCashDesk(url: string): Promise<SheetBucket | null> {
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.error("[occupancy] cash desk sheet http", res.status);
+      return null;
+    }
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (contentType.includes("text/html")) {
+      console.error("[occupancy] cash desk sheet returned html (access denied)");
+      return null;
+    }
+
+    const buf = Buffer.from(await res.arrayBuffer());
+    const wb = XLSX.read(buf, { type: "buffer" });
+
+    const bucket = emptyBucket();
+    for (const sheetName of wb.SheetNames) {
+      const sheet = wb.Sheets[sheetName];
+      if (!sheet) continue;
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true });
+      for (const cols of rows) {
+        if (!Array.isArray(cols) || cols.length < 3) continue;
+        const parsedDate = parseDateCell(cols[0]);
+        if (!parsedDate) continue;
+        const timeKey = normalizeTimeKey(cols[1]);
+        if (!timeKey) continue;
+        const count = parseTicketCount(cols[2]);
+        if (count == null) continue;
+        if (parsedDate.full) {
+          addCount(bucket.byFullDate, parsedDate.full, timeKey, count);
+        } else if (parsedDate.monthDay) {
+          addCount(bucket.byMonthDay, parsedDate.monthDay, timeKey, count);
+        }
+      }
+    }
+
+    cachedCashDesk = { bucket, fetchedAt: Date.now() };
+    return bucket;
+  } catch (err) {
+    console.error("[occupancy] cash desk sheet error", err instanceof Error ? err.message : "UNKNOWN");
+    return null;
+  }
+}
+
+async function getCashDeskBucket(opts?: { fresh?: boolean }): Promise<SheetBucket | null> {
+  const url = getCashDeskSheetUrl();
+  if (!url) return emptyBucket();
+
+  const fresh = opts?.fresh ?? false;
+  if (!fresh && cachedCashDesk && Date.now() - cachedCashDesk.fetchedAt < CACHE_TTL_MS) {
+    return cachedCashDesk.bucket;
+  }
+
+  if (!fresh && inflightCashDeskFetch) {
+    const res = await inflightCashDeskFetch;
+    return res ?? cachedCashDesk?.bucket ?? null;
+  }
+
+  const p = fetchAndParseCashDesk(url);
+  if (!fresh) {
+    inflightCashDeskFetch = p;
+    try {
+      const res = await p;
+      return res ?? cachedCashDesk?.bucket ?? null;
+    } finally {
+      if (inflightCashDeskFetch === p) inflightCashDeskFetch = null;
+    }
+  }
+  return p;
+}
+
 /**
- * Возвращает Map<slotId, count> из Google-таблицы для списка слотов Дома Рождества (с кэшем 60 с).
+ * Загружает Google-таблицу продаж кассы и суммирует количество билетов по времени (HH:MM)
+ * для указанной даты YYYY-MM-DD.
+ */
+export async function loadCashDeskSheetForDate(
+  targetDate: string,
+  opts?: { fresh?: boolean },
+): Promise<CashDeskSheetResult> {
+  const bucket = await getCashDeskBucket(opts);
+  if (!bucket) return { status: "unavailable" };
+  return {
+    status: "ok",
+    byTimeKey: getByTimeKeyForDate(bucket, targetDate),
+  };
+}
+
+/**
+ * Возвращает Map<slotId, count> из Google-таблиц (безнал + группы + касса) для списка слотов Дома Рождества (с кэшем 60 с).
  * При недоступности таблицы использует последний кэш или 0, чтобы не ломать витрину.
  */
 export async function getOccupancySheetCountsForSlots(
@@ -253,23 +360,35 @@ export async function getOccupancySheetCountsForSlots(
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (slots.length === 0) return out;
-  const book = await getBook({ fresh: false });
-  if (!book) return out;
+  const [book, cashDesk] = await Promise.all([
+    getBook({ fresh: false }),
+    getCashDeskBucket({ fresh: false }),
+  ]);
+  if (!book && !cashDesk) return out;
   for (const s of slots) {
     const dk = dateKeyInTz(s.startsAt, tz);
     const tk = timeKeyInTz(s.startsAt, tz);
-    const count = getCountForDateAndTime(book, dk, tk);
+    const count =
+      (book ? getCountForDateAndTime(book, dk, tk) : 0) +
+      (cashDesk ? getBucketCount(cashDesk, dk, tk) : 0);
     if (count > 0) out.set(s.id, count);
   }
   return out;
 }
 
 /**
- * Возвращает количество билетов из Google-таблицы для одного слота (с кэшем 60 с).
+ * Возвращает количество билетов из Google-таблиц (безнал + группы + касса) для одного слота (с кэшем 60 с).
  * Вызывать до prisma.$transaction, чтобы не держать row lock во время сетевого запроса.
  */
 export async function getOccupancySheetCountForSlot(startsAt: Date, tz: string): Promise<number> {
-  const book = await getBook({ fresh: false });
-  if (!book) return 0;
-  return getCountForDateAndTime(book, dateKeyInTz(startsAt, tz), timeKeyInTz(startsAt, tz));
+  const [book, cashDesk] = await Promise.all([
+    getBook({ fresh: false }),
+    getCashDeskBucket({ fresh: false }),
+  ]);
+  const dk = dateKeyInTz(startsAt, tz);
+  const tk = timeKeyInTz(startsAt, tz);
+  return (
+    (book ? getCountForDateAndTime(book, dk, tk) : 0) +
+    (cashDesk ? getBucketCount(cashDesk, dk, tk) : 0)
+  );
 }
