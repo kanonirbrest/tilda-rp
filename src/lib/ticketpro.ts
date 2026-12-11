@@ -4,8 +4,8 @@ import { z } from "zod";
  * Клиент статистики Ticketpro (API v1, док «Получение статистики по мероприятиям»).
  * Только чтение. Учётные данные и client_session_id живут на сервере и наружу не уходят.
  *
- * Логин подтверждён пробой (GET с login_name / login_password). Поля статистики
- * get-event-stat ещё сверяются с statistic из get-events-list (scripts/ticketpro-probe.ts, шаг 4).
+ * Логин подтверждён пробой (GET с login_name / login_password).
+ * В занятость входят sold_count + sold_cashless_count; not_payed_cashless_count — нет.
  */
 
 const DEFAULT_BASE_URL = "https://auth.ticketpro.by/ticket-wp-api/v1";
@@ -46,11 +46,16 @@ export type TicketproEventStat = {
   freeCount: number;
   /** Реализовано без безнала. */
   soldCount: number;
-  /** Реализовано и оплачено по безналу. */
+  /** Реализовано и оплачено по безналу. Входит в занятость. */
   soldCashlessCount: number;
   /** Неоплаченные билеты по безналу. Не входят в занятость. */
   notPaidCashlessCount: number;
 };
+
+/** Оплаченные билеты Ticketpro для занятости: без безнала + оплаченный безнал. */
+export function ticketproOccupiedCount(stat: TicketproEventStat): number {
+  return stat.soldCount + stat.soldCashlessCount;
+}
 
 const loginResponseSchema = z
   .object({
@@ -341,11 +346,11 @@ export async function getTicketproEventStat(eventId: string): Promise<TicketproE
 
 function cachedTicketproSoldCount(eventId: string): number | null {
   const hit = state.statCache?.get(eventId);
-  return hit ? hit.value.soldCount : null;
+  return hit ? ticketproOccupiedCount(hit.value) : null;
 }
 
 /**
- * Проданные в Ticketpro (sold_count, как в /admin/occupancy).
+ * Оплаченные в Ticketpro (sold_count + sold_cashless_count, как в /admin/occupancy).
  * Нет id, нет конфига, ошибка без кэша — 0, чтобы не ронять витрину.
  */
 export async function getTicketproSoldCountSafe(
@@ -354,7 +359,7 @@ export async function getTicketproSoldCountSafe(
   const id = eventId?.trim();
   if (!id || !getTicketproConfig()) return 0;
   try {
-    return (await getTicketproEventStat(id)).soldCount;
+    return ticketproOccupiedCount(await getTicketproEventStat(id));
   } catch (err) {
     const stale = cachedTicketproSoldCount(id);
     if (stale != null) return stale;
@@ -382,7 +387,7 @@ async function poolMap<T>(items: T[], limit: number, fn: (item: T) => Promise<vo
   await Promise.all(workers);
 }
 
-/** Map<slotId, soldCount>. fetch — запрос (чекаут, день); cached — только кэш (календарь). */
+/** Map<slotId, занятость Ticketpro>. fetch — запрос (чекаут, день); cached — только кэш (календарь). */
 export async function getTicketproSoldCountsForSlots(
   slots: Array<{ id: string; ticketproEventId: string | null }>,
   mode: "fetch" | "cached" = "fetch",

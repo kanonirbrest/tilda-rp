@@ -9,6 +9,7 @@ import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import {
   getTicketproConfig,
   getTicketproEventStat,
+  ticketproOccupiedCount,
   TicketproError,
 } from "@/lib/ticketpro";
 import { loadCashDeskSheetForDate, loadOccupancySheetForDate } from "@/lib/occupancy-sheet";
@@ -24,7 +25,7 @@ const DAYS_BACK = 7;
 export type TicketproSlotStats =
   | {
       status: "ok";
-      /** Проданные билеты по данным Ticketpro. В занятость входит. */
+      /** Оплаченные билеты Ticketpro (без безнала + оплаченный безнал). В занятость входит. */
       sold: number;
       /** Свободные места по данным Ticketpro. Для сверки с нашим остатком. */
       freeCount: number;
@@ -144,7 +145,7 @@ async function loadTicketproSlot(eventId: string | null): Promise<TicketproSlotS
     const st = await getTicketproEventStat(eventId);
     return {
       status: "ok",
-      sold: st.soldCount,
+      sold: ticketproOccupiedCount(st),
       freeCount: st.freeCount,
     };
   } catch (err) {

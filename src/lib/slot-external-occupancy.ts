@@ -16,7 +16,7 @@ export type ExternalOccupancySlot = {
 };
 
 /**
- * Занятость вне наших заказов: Google-таблицы (безнал + группы + касса) + Ticketpro sold_count.
+ * Занятость вне наших заказов: Google-таблицы (безнал + группы + касса) + Ticketpro (оплаченные).
  * Как в /admin/occupancy, для лимита на витрине и в чекауте.
  */
 export async function extraOccupancyForSlot(slot: {
