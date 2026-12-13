@@ -204,11 +204,18 @@ model Ticket {
   @@index([source])
 }
 
+enum StaffRole {
+  SCANNER
+  CASHIER
+}
+
 model StaffUser {
-  id           String   @id @default(cuid())
-  login        String   @unique
+  id           String    @id @default(cuid())
+  login        String    @unique
   passwordHash String
-  createdAt    DateTime @default(now())
+  /// SCANNER — вход и сканер. CASHIER — только страница загрузки /kassa.
+  role         StaffRole @default(SCANNER)
+  createdAt    DateTime  @default(now())
   checkIns     Ticket[]
 }
 

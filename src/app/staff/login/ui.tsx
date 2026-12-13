@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { destinationAfterStaffLogin } from "@/lib/staff-home";
 
-export function StaffLoginForm({ nextPath }: { nextPath: string }) {
+export function StaffLoginForm({ nextPath, embedded }: { nextPath: string; embedded?: boolean }) {
   const router = useRouter();
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -24,13 +25,46 @@ export function StaffLoginForm({ nextPath }: { nextPath: string }) {
         setError("Неверный логин или пароль");
         return;
       }
-      router.replace(nextPath);
+      const data = (await res.json()) as { role?: string };
+      router.replace(destinationAfterStaffLogin(data.role ?? "", nextPath));
       router.refresh();
     } catch {
       setError("Сеть недоступна");
     } finally {
       setLoading(false);
     }
+  }
+
+  if (embedded) {
+    return (
+      <form onSubmit={onSubmit}>
+        <label htmlFor="kassa-login">Логин</label>
+        <input
+          id="kassa-login"
+          value={login}
+          onChange={(e) => setLogin(e.target.value)}
+          autoComplete="username"
+          required
+        />
+        <label htmlFor="kassa-password" style={{ marginTop: "0.75rem", display: "block" }}>
+          Пароль
+        </label>
+        <input
+          id="kassa-password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          required
+        />
+        {error ? <div className="admin-alert admin-alert--err">{error}</div> : null}
+        <div style={{ marginTop: "1rem" }}>
+          <button type="submit" className="btn" disabled={loading}>
+            {loading ? "Вход…" : "Войти"}
+          </button>
+        </div>
+      </form>
+    );
   }
 
   return (

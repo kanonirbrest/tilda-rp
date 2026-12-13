@@ -18,6 +18,10 @@ export default async function StaffLoginPage({
       <StaffLoginForm nextPath={safeNext} />
       <p className="text-sm text-zinc-600">
         После входа:{" "}
+        <a className="font-medium text-zinc-900 underline" href="/kassa">
+          касса · загрузка сеансов
+        </a>
+        {" · "}
         <a className="font-medium text-zinc-900 underline" href="/staff/scan">
           сканер телефона
         </a>

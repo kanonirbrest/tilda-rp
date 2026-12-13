@@ -36,5 +36,5 @@ export async function POST(req: Request) {
   const jwt = await signStaffSession(staff.id);
   await setStaffCookie(jwt);
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, role: staff.role });
 }

@@ -56,6 +56,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "Служебное",
     items: [
+      { href: "/kassa", label: "Касса", hint: "Загрузка сеансов Дома Рождества" },
       { href: "/staff/login", label: "Вход персонала", hint: "Логин и пароль" },
       { href: "/staff/scan", label: "Сканер телефона", hint: "Камера QR" },
       { href: "/staff/scan/terminal", label: "Сканер терминала", hint: "ТСД, Keyboard Wedge" },

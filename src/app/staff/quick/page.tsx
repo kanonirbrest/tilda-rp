@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { redirectCashierToKassa } from "@/lib/staff-pages";
 import { QuickClient } from "./quick-client";
 
 export default async function StaffQuickPage({
@@ -7,6 +8,7 @@ export default async function StaffQuickPage({
 }: {
   searchParams: Promise<{ t?: string }>;
 }) {
+  await redirectCashierToKassa();
   const { t } = await searchParams;
   if (!t) {
     return (

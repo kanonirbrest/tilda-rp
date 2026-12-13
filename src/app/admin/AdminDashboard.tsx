@@ -2371,6 +2371,9 @@ export default function AdminDashboard() {
               ))}
             </div>
           </details>
+          <a className="btn-ghost" href="/kassa">
+            Касса
+          </a>
           <a className="btn-ghost" href="/admin/occupancy">
             Загрузка
           </a>

@@ -12,7 +12,7 @@ export default async function PrintRegisterPage({
   const token = t?.trim() ?? "";
   if (token) {
     const staff = await getStaffFromCookies();
-    if (staff) {
+    if (staff && staff.role !== "CASHIER") {
       redirect(`/staff/quick?t=${encodeURIComponent(token)}`);
     }
   }

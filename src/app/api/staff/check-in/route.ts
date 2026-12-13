@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getStaffFromCookies } from "@/lib/auth-staff";
+import { staffForbiddenIfCashier } from "@/lib/auth-kassa";
 import { sendCrmWebhook } from "@/lib/crm";
 import { formatMinorUnits } from "@/lib/money";
 import { formatDisplayDateTime } from "@/lib/format-display-datetime";
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   if (!staff) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
+  const forbidden = staffForbiddenIfCashier(staff);
+  if (forbidden) return forbidden;
 
   let json: unknown;
   try {

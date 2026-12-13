@@ -7,8 +7,14 @@ async function main() {
   const passwordHash = await bcrypt.hash("admin123", 12);
   await prisma.staffUser.upsert({
     where: { login: "admin" },
-    update: { passwordHash },
-    create: { login: "admin", passwordHash },
+    update: { passwordHash, role: "SCANNER" },
+    create: { login: "admin", passwordHash, role: "SCANNER" },
+  });
+  const cashierHash = await bcrypt.hash("cashier123", 12);
+  await prisma.staffUser.upsert({
+    where: { login: "cashier" },
+    update: { passwordHash: cashierHash, role: "CASHIER" },
+    create: { login: "cashier", passwordHash: cashierHash, role: "CASHIER" },
   });
 
   const activeSlots = await prisma.slot.count({ where: { active: true } });
