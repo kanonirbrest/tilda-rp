@@ -87,6 +87,16 @@ body:has(.nom-page--dr),
   color: #fff !important;
 }
 
+/* Остаток мест на выбранный сеанс: мелкий текст над выбором билетов. */
+.nom-page--dr .dr-limit-hint,
+#sv2-checkout-form.t-form p.dr-limit-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 300;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.75);
+}
+
 /* Подсказки под билетами и в поле промокода: читаемее на тёмно-зелёном фоне. */
 .nom-page--dr .sv2-ticket-hint {
   font-size: 15px;

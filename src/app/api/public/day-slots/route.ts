@@ -94,6 +94,8 @@ export async function GET(req: Request) {
   ]);
   const seen = new Set<string>();
   const times: string[] = [];
+  /** Остаток мест на сеанс (только у сеансов с лимитом): HH:MM → сколько ещё можно продать. */
+  const remainingByTime: Record<string, number> = {};
   const soldOutSet = new Set<string>();
   /** Для сеансов-мероприятий: HH:MM начала → подпись диапазона из title слота («22:00 - 03:00»). */
   const sessionLabels: Record<string, string> = {};
@@ -114,6 +116,9 @@ export async function GET(req: Request) {
     if (seen.has(tk)) continue;
     seen.add(tk);
     times.push(tk);
+    if (s.capacity != null) {
+      remainingByTime[tk] = Math.max(0, s.capacity - reserved);
+    }
 
     if (isEventSessionSlotKind(slotKind)) {
       const parsed = parseEventSessionTimeRangeFromTitle(s.title, slotKind);
@@ -128,10 +133,14 @@ export async function GET(req: Request) {
     kind: string;
     times: string[];
     soldOutTimes?: string[];
+    remainingByTime?: Record<string, number>;
     sessionLabels?: Record<string, string>;
   } = { timezone: tz, date, kind: slotKind, times };
   if (soldOutTimes.length > 0) {
     payload.soldOutTimes = soldOutTimes;
+  }
+  if (Object.keys(remainingByTime).length > 0) {
+    payload.remainingByTime = remainingByTime;
   }
   if (isEventSessionSlotKind(slotKind) && Object.keys(sessionLabels).length > 0) {
     payload.sessionLabels = sessionLabels;

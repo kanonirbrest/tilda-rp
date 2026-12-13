@@ -23,6 +23,7 @@ type DaySlotsResponse = {
   date: string;
   times: string[];
   soldOutTimes?: string[];
+  remainingByTime?: Record<string, number>;
   error?: string;
   hint?: string;
 };
@@ -232,6 +233,7 @@ export default function DomRozhdestvaPage() {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [times, setTimes] = useState<TimeSlotOption[]>([]);
+  const [remainingByTime, setRemainingByTime] = useState<Record<string, number>>({});
   const [timesLoading, setTimesLoading] = useState(false);
 
   const [adult, setAdult] = useState(0);
@@ -343,6 +345,7 @@ export default function DomRozhdestvaPage() {
       if (!r.ok) throw new Error(j.hint || j.error || "day-slots");
       const list = Array.isArray(j.times) ? j.times : [];
       setTimes(mergeDaySlotOptions(list, j.soldOutTimes));
+      setRemainingByTime(j.remainingByTime ?? {});
       let missingRequested = false;
       setTime((prev) => {
         if (!prev) return list[0] ?? "";
@@ -355,6 +358,7 @@ export default function DomRozhdestvaPage() {
       }
     } catch {
       setTimes([]);
+      setRemainingByTime({});
       setTime("");
     } finally {
       setTimesLoading(false);
@@ -672,6 +676,11 @@ export default function DomRozhdestvaPage() {
                 <p id="sv2-tickets-label" className="nom-block-label dr-step-label">
                   3) Выберите билет и количество
                 </p>
+                {remainingByTime[time] != null ? (
+                  <p className="dr-limit-hint">
+                    На сеанс {time} осталось мест: {remainingByTime[time]}
+                  </p>
+                ) : null}
                 <div className="nom-ticket-row">
                   <div className="nom-ticket-text">
                     <div className="nom-ticket-line">Взрослый {unitAdult}</div>
