@@ -23,8 +23,7 @@ import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import { extraOccupancyForSlot } from "@/lib/slot-external-occupancy";
 import { testPayAmountCents } from "@/lib/test-pay-email";
 import {
-  ensureDomRozhdestvaFreePromo,
-  isDomRozhdestvaFreePromoCode,
+  ensureDomRozhdestvaBuiltInPromo,
 } from "@/lib/dom-rozhdestva/ensure-promo";
 
 export class CapacityExceededError extends Error {
@@ -79,8 +78,8 @@ export async function createOrderCheckout(
 
   try {
     await expireStalePendingOrders();
-    if (input.promoCode && isDomRozhdestvaFreePromoCode(input.promoCode)) {
-      await ensureDomRozhdestvaFreePromo();
+    if (input.promoCode) {
+      await ensureDomRozhdestvaBuiltInPromo(input.promoCode);
     }
 
     const slot = await prisma.slot.findFirst({

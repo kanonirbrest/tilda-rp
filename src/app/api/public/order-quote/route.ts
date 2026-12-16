@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureNeboGiftOpenDateSlot } from "@/lib/nebo-reka/ensure-gift-slot";
 import {
-  ensureDomRozhdestvaFreePromo,
-  isDomRozhdestvaFreePromoCode,
+  ensureDomRozhdestvaBuiltInPromo,
 } from "@/lib/dom-rozhdestva/ensure-promo";
 import { jsonPublicApiError } from "@/lib/public-api-error";
 import { jsonPublicReadResponse, publicReadCorsHeaders } from "@/lib/public-orders-cors";
@@ -131,9 +130,7 @@ export async function GET(req: Request) {
     let promo: PromoOk | PromoErr | null = null;
 
     if (promoRaw) {
-      if (isDomRozhdestvaFreePromoCode(promoRaw)) {
-        await ensureDomRozhdestvaFreePromo();
-      }
+      await ensureDomRozhdestvaBuiltInPromo(promoRaw);
       const promoResolved = await resolvePromoForQuote(promoRaw, totalCents, slot);
       if (!promoResolved) {
         promo = { applied: false, error: "INVALID_PROMO", hint: "Промокод не найден" };
