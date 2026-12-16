@@ -179,7 +179,7 @@ export function AnketaForm() {
           персональных данных, включая имя, дату рождения, контактные данные.
           С политикой обработки персональных данных ознакомлен(а):{" "}
           <a href={DEI_POLICY_URL} target="_blank" rel="noopener noreferrer">
-            {DEI_POLICY_URL}
+            Политика обработки персональных данных
           </a>
         </span>
       </label>

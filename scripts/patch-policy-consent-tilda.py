@@ -14,9 +14,9 @@ FILES = [
 ]
 
 POLICY_FUNCS = """
-  var DEI_POLICY_URL = "https://dei.by/policy";
+  var DEI_POLICY_URL = "/policy";
   var DEI_POLICY_CONSENT_ERROR =
-    "Вы не согласились с Политикой обработки персональных данных (https://dei.by/policy)";
+    "Вы не согласились с Политикой обработки персональных данных";
 
   function deiEnsurePolicyConsentCheckbox(form) {
     if (!form || form.querySelector('input[name="deiPolicyConsent"]')) return;

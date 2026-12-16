@@ -2161,9 +2161,9 @@ body.dei-ticket-popup-open #rec1961449631 .t396__filter {
     return form.id === FORM_ID || form.getAttribute("name") === FORM_ID;
   }
 
-  var DEI_POLICY_URL = "https://dei.by/policy";
+  var DEI_POLICY_URL = "/policy";
   var DEI_POLICY_CONSENT_ERROR =
-    "Вы не согласились с Политикой обработки персональных данных (https://dei.by/policy)";
+    "Вы не согласились с Политикой обработки персональных данных";
 
   function deiEnsurePolicyConsentCheckbox(form) {
     if (!form || form.querySelector('input[name="deiPolicyConsent"]')) return;
