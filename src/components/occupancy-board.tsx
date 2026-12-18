@@ -138,6 +138,10 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
         <div className="admin-stats-kpi__value occ-kpi-small">{totals.unpaid}</div>
         <div className="admin-stats-kpi__label">Не оплачено (не в занятости)</div>
       </div>
+      <div className="admin-stats-kpi__card occ-card--muted">
+        <div className="admin-stats-kpi__value occ-kpi-small">{totals.refunded}</div>
+        <div className="admin-stats-kpi__label">Возвраты (не в занятости)</div>
+      </div>
     </div>
   );
 }
@@ -179,6 +183,9 @@ function SlotRowView({ slot }: { slot: OccupancySlot }) {
       </td>
       <td data-label="Не оплачено" className="occ-table-num occ-cell--muted" title="В занятость не входит">
         {slot.unpaid}
+      </td>
+      <td data-label="Возвраты" className="occ-table-num occ-cell--muted" title="В занятость не входят">
+        {slot.refunded}
       </td>
     </tr>
   );
@@ -274,6 +281,7 @@ export function OccupancyBoard({
                       <th>Группы</th>
                       <th>Касса</th>
                       <th>Не оплачено</th>
+                      <th>Возвраты</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -305,8 +313,8 @@ export function OccupancyBoard({
 
             <p className="admin-hint admin-hint--tight">
               Занято = билеты наши (включая QR-билеты) + Ticketpro + безнал + группы + касса (из Google-таблиц), только
-              оплаченные и без возвратов. Неоплаченные в занятость не входят. Данные обновляются по кнопке «Обновить» и
-              автоматически раз в 30 с.
+              оплаченные и без возвратов. Неоплаченные и возвраты в занятость не входят. Данные обновляются по кнопке
+              «Обновить» и автоматически раз в 30 с.
             </p>
           </>
         )}

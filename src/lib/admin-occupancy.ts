@@ -62,6 +62,8 @@ export type OccupancySlot = {
   free: number | null;
   /** Неоплаченные заказы (PENDING) у нас. В занятость не входят. */
   unpaid: number;
+  /** Возвращённые билеты у нас (refundedAt != null или заказ REFUNDED). В занятость не входят. */
+  refunded: number;
   ticketproEventId: string | null;
 };
 
@@ -74,6 +76,7 @@ export type OccupancyTotals = {
   printRegistered: number;
   sold: number;
   unpaid: number;
+  refunded: number;
   ticketproSold: number;
   /** true — по части сеансов Ticketpro не получен, итог занятости неполный. */
   ticketproIncomplete: boolean;
@@ -106,6 +109,7 @@ function emptyTotals(): OccupancyTotals {
     printRegistered: 0,
     sold: 0,
     unpaid: 0,
+    refunded: 0,
     ticketproSold: 0,
     ticketproIncomplete: false,
     cashSheetSold: 0,
@@ -190,20 +194,20 @@ export async function getDomRozhdestvaOccupancy(
   });
 
   const ids = slots.map((s) => s.id);
-  const bySlot = new Map<string, { printRegistered: number; sold: number; unpaid: number }>();
-  for (const id of ids) bySlot.set(id, { printRegistered: 0, sold: 0, unpaid: 0 });
+  const bySlot = new Map<string, { printRegistered: number; sold: number; unpaid: number; refunded: number }>();
+  for (const id of ids) bySlot.set(id, { printRegistered: 0, sold: 0, unpaid: 0, refunded: 0 });
 
   if (ids.length > 0) {
     const tickets = await prisma.ticket.findMany({
       where: {
-        refundedAt: null,
         order: {
           slotId: { in: ids },
-          status: { in: ["PAID", "PENDING"] },
+          status: { in: ["PAID", "PENDING", "REFUNDED"] },
         },
       },
       select: {
         source: true,
+        refundedAt: true,
         order: { select: { slotId: true, status: true } },
       },
     });
@@ -212,7 +216,10 @@ export async function getDomRozhdestvaOccupancy(
       if (!t.order) continue;
       const acc = bySlot.get(t.order.slotId);
       if (!acc) continue;
-      if (t.order.status === "PENDING") {
+      if (t.refundedAt != null || t.order.status === "REFUNDED") {
+        // Возвраты показываем отдельной колонкой; в занятость (квоту) не входят.
+        acc.refunded += 1;
+      } else if (t.order.status === "PENDING") {
         acc.unpaid += 1;
       } else if (t.source === "PRINT") {
         // Печатный QR регистрируется на сеанс через заказ на 0 ₽ — это QR-билет.
@@ -260,6 +267,7 @@ export async function getDomRozhdestvaOccupancy(
     totals.printRegistered += acc.printRegistered;
     totals.sold += acc.sold;
     totals.unpaid += acc.unpaid;
+    totals.refunded += acc.refunded;
     totals.ticketproSold += tpSold;
     totals.cashSheetSold += cashCount;
     totals.groupsSheetSold += groupsCount;
@@ -281,6 +289,7 @@ export async function getDomRozhdestvaOccupancy(
       taken,
       free,
       unpaid: acc.unpaid,
+      refunded: acc.refunded,
       ticketproEventId: s.ticketproEventId,
     };
   });
