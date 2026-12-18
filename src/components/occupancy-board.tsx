@@ -109,7 +109,7 @@ function TotalsBlock({ totals }: { totals: OccupancyTotals }) {
         <div className="admin-stats-kpi__label">QR-билеты</div>
       </div>
       <div className="admin-stats-kpi__card">
-        <div className="admin-stats-kpi__value occ-kpi-small">{totals.sold}</div>
+        <div className="admin-stats-kpi__value occ-kpi-small">{totals.sold + totals.printRegistered}</div>
         <div className="admin-stats-kpi__label">Билеты наши</div>
       </div>
       <div className="admin-stats-kpi__card">
@@ -163,7 +163,7 @@ function SlotRowView({ slot }: { slot: OccupancySlot }) {
         {slot.printRegistered}
       </td>
       <td data-label="Билеты наши" className="occ-table-num">
-        {slot.sold}
+        {slot.sold + slot.printRegistered}
       </td>
       <td data-label="Ticketpro: продано" className="occ-table-num">
         <TicketproCell tp={slot.ticketpro} pick={(t) => t.sold} />
