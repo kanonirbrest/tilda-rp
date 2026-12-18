@@ -6,6 +6,7 @@ import { dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
  * Вкладки с «групп» в названии идут в «группы», остальные (например «безнал») — в «безнал».
  * Ожидаемые колонки в каждом листе: [Дата сеанса, Время сеанса, Кол-во билетов/человек].
  * Несколько строк с одной датой и временем суммируются.
+ * Отрицательное количество — возврат: вычитается из суммы за этот час (итог за час не ниже 0).
  */
 
 const DEFAULT_OCCUPANCY_SHEET_XLSX_URL =
@@ -129,14 +130,16 @@ function normalizeTimeKey(raw: unknown): string | null {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
+/** Количество билетов из ячейки. Отрицательное значение — возврат (вычитается). Ноль и мусор — null. */
 function parseTicketCount(raw: unknown): number | null {
   if (typeof raw === "number") {
-    return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null;
+    const n = Math.round(raw);
+    return Number.isFinite(raw) && n !== 0 ? n : null;
   }
   const cleaned = String(raw ?? "").replace(/[\s\u00a0]/g, "");
   if (!/^-?\d+$/.test(cleaned)) return null;
   const n = Number.parseInt(cleaned, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return Number.isFinite(n) && n !== 0 ? n : null;
 }
 
 async function fetchAndParseBook(url: string): Promise<ParsedBook | null> {
@@ -226,13 +229,15 @@ function getByTimeKeyForDate(bucket: SheetBucket, targetDate: string): Map<strin
   if (mdMap) {
     for (const [tk, n] of mdMap) out.set(tk, (out.get(tk) ?? 0) + n);
   }
+  // Возвраты уже вычтены при суммировании; за час не может быть меньше нуля.
+  for (const [tk, n] of out) out.set(tk, Math.max(0, n));
   return out;
 }
 
 function getBucketCount(bucket: SheetBucket, dateKey: string, timeKey: string): number {
   const a = bucket.byFullDate.get(dateKey)?.get(timeKey) ?? 0;
   const b = bucket.byMonthDay.get(dateKey.slice(5))?.get(timeKey) ?? 0;
-  return a + b;
+  return Math.max(0, a + b);
 }
 
 /** Сумма по всем вкладкам (безнал + группы) для публичных лимитов. */
