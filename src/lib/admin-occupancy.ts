@@ -173,8 +173,11 @@ export async function getDomRozhdestvaOccupancy(
   const slots = await prisma.slot.findMany({
     where: {
       kind: DOM_ROZHDESTVA_SLOT_KIND,
-      active: true,
       startsAt: { gte: range.start, lte: range.end },
+      OR: [
+        { active: true },
+        { orders: { some: { status: { in: ["PAID", "PENDING"] } } } },
+      ],
     },
     orderBy: { startsAt: "asc" },
     select: {
@@ -201,7 +204,7 @@ export async function getDomRozhdestvaOccupancy(
       },
       select: {
         source: true,
-        order: { select: { slotId: true, status: true, complimentary: true } },
+        order: { select: { slotId: true, status: true } },
       },
     });
 
@@ -212,11 +215,8 @@ export async function getDomRozhdestvaOccupancy(
       if (t.order.status === "PENDING") {
         acc.unpaid += 1;
       } else if (t.source === "PRINT") {
-        // Печатный QR регистрируется на сеанс через заказ на 0 ₽ с complimentary — это QR-билет.
+        // Печатный QR регистрируется на сеанс через заказ на 0 ₽ — это QR-билет.
         acc.printRegistered += 1;
-      } else if (t.order.complimentary) {
-        // Пригласительные в занятость не входят.
-        continue;
       } else {
         acc.sold += 1;
       }
