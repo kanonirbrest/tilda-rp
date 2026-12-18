@@ -12,6 +12,8 @@ const DEFAULT_BASE_URL = "https://auth.ticketpro.by/ticket-wp-api/v1";
 const REQUEST_TIMEOUT_MS = 8_000;
 /** Короткий кэш статистики: страница обновляется часто, Ticketpro не нужно дёргать на каждый запрос. */
 const STATS_CACHE_MS = 30_000;
+/** Срок жизни кэшированной сессии: обновляем проактивно, не дожидаясь протухания на стороне Ticketpro. */
+const SESSION_TTL_MS = 15 * 60_000;
 
 export type TicketproErrorCode =
   | "NOT_CONFIGURED"
@@ -151,11 +153,23 @@ export async function loginTicketpro(cfg: TicketproConfig): Promise<TicketproSes
 
 type GlobalTicketpro = {
   session?: TicketproSession;
+  sessionAt?: number;
   loginInFlight?: Promise<TicketproSession>;
   statCache?: Map<string, { at: number; value: TicketproEventStat }>;
   statInflight?: Map<string, Promise<TicketproEventStat>>;
   eventsCache?: { at: number; value: TicketproEvent[] };
 };
+
+/**
+ * При истёкшей или сброшенной сессии Ticketpro отдаёт не только 401/403, но и HTTP 502 (text/html)
+ * или невалидный JSON. Поэтому на AUTH / HTTP / BAD_RESPONSE перелогиниваемся один раз.
+ */
+function shouldReloginOnError(err: unknown): boolean {
+  return (
+    err instanceof TicketproError &&
+    (err.code === "AUTH" || err.code === "HTTP" || err.code === "BAD_RESPONSE")
+  );
+}
 
 const STAT_FETCH_CONCURRENCY = 8;
 
@@ -241,8 +255,8 @@ export async function listTicketproEvents(): Promise<TicketproEvent[]> {
     try {
       return await fetchAllEventsOnce(cfg, session);
     } catch (err) {
-      if (err instanceof TicketproError && err.code === "AUTH") {
-        const fresh = await getSession(cfg, true);
+      if (shouldReloginOnError(err)) {
+        const fresh = await getSession(cfg, session.sessionId);
         return fetchAllEventsOnce(cfg, fresh);
       }
       throw err;
@@ -256,13 +270,31 @@ export async function listTicketproEvents(): Promise<TicketproEvent[]> {
 const g = globalThis as unknown as { __ticketpro?: GlobalTicketpro };
 const state: GlobalTicketpro = (g.__ticketpro ??= { statCache: new Map() });
 
-/** Одна сессия на процесс; параллельные запросы ждут один и тот же логин. */
-async function getSession(cfg: TicketproConfig, force = false): Promise<TicketproSession> {
-  if (state.session && !force) return state.session;
+/**
+ * Одна сессия на процесс (с TTL); параллельные запросы ждут один и тот же логин.
+ * Если передан staleSessionId и в кэше уже более новая сессия — возвращаем её без повторного логина,
+ * чтобы параллельные запросы не сбрасывали сессию друг друга.
+ */
+async function getSession(cfg: TicketproConfig, staleSessionId?: string): Promise<TicketproSession> {
+  const freshByTtl =
+    state.session != null &&
+    state.sessionAt != null &&
+    Date.now() - state.sessionAt < SESSION_TTL_MS;
+
+  if (freshByTtl && state.session && state.session.sessionId !== staleSessionId) {
+    return state.session;
+  }
+
+  if (staleSessionId && state.session?.sessionId === staleSessionId) {
+    state.session = undefined;
+    state.sessionAt = undefined;
+  }
+
   if (!state.loginInFlight) {
     state.loginInFlight = loginTicketpro(cfg)
       .then((s) => {
         state.session = s;
+        state.sessionAt = Date.now();
         return s;
       })
       .finally(() => {
@@ -314,8 +346,8 @@ export async function getTicketproEventStat(eventId: string): Promise<TicketproE
     try {
       return await fetchEventStatOnce(cfg, session, eventId);
     } catch (err) {
-      if (err instanceof TicketproError && err.code === "AUTH") {
-        const fresh = await getSession(cfg, true);
+      if (shouldReloginOnError(err)) {
+        const fresh = await getSession(cfg, session.sessionId);
         return fetchEventStatOnce(cfg, fresh, eventId);
       }
       throw err;
