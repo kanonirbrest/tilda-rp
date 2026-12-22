@@ -2,8 +2,9 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import nodemailer from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
+import { isGatsbySlotKind } from "./gatsby/event";
 import { hallEventByKind } from "./hall/events";
-import { DOM_ROZHDESTVA_SLOT_KIND } from "./slot-kind";
+import { isDomRozhdestvaFamilyKind } from "./slot-kind";
 
 const DEFAULT_RESEND_API_URL = "https://api.resend.com/emails";
 
@@ -65,7 +66,7 @@ function buildTicketEmail(opts: TicketEmailInput): BuiltTicketEmail {
   if (opts.printReservation) {
     return buildPrintReservationEmail(opts);
   }
-  if (opts.slotKind === DOM_ROZHDESTVA_SLOT_KIND || hallEventByKind(opts.slotKind)) {
+  if (isDomRozhdestvaFamilyKind(opts.slotKind)) {
     return buildDomRozhdestvaTicketEmail(opts);
   }
   return buildNeboRekaTicketEmail(opts);
@@ -152,14 +153,19 @@ function buildDomRozhdestvaTicketEmail(opts: TicketEmailInput): BuiltTicketEmail
   : "Билет также прикреплён к этому письму во вложении.";
 
   const concert = hallEventByKind(opts.slotKind);
-  const subjectName = concert?.title ?? "Дом Рождества";
+  const gatsby = isGatsbySlotKind(opts.slotKind);
+  const subjectName = concert?.title ?? (gatsby ? "Ночь в стиле Гэтсби" : "Дом Рождества");
   const subject = `${multiple ? "Ваши билеты" : "Ваш билет"} — «${subjectName}»`;
   const intro = concert
     ? `Благодарим, что выбрали концерт "${concert.title}"!`
-    : `Благодарим, что выбрали интерактивное пространство "Дом Рождества" - Фабрика чудес! Вот-вот вы погрузитесь в волшебный мир, где вас ждёт незабываемые приключения!`;
+    : gatsby
+      ? `Благодарим, что выбрали иммерсивную вечеринку «Ночь в стиле Гэтсби»!`
+      : `Благодарим, что выбрали интерактивное пространство "Дом Рождества" - Фабрика чудес! Вот-вот вы погрузитесь в волшебный мир, где вас ждёт незабываемые приключения!`;
   const closing = concert
     ? "Ждем вас на концерте!"
-    : `Ждем вас в "Дом Рождества" — пусть это приключение станет особенным!`;
+    : gatsby
+      ? "Ждем вас на вечеринке!"
+      : `Ждем вас в "Дом Рождества" — пусть это приключение станет особенным!`;
 
   const text = `Добрый день, на связи Razman Production!
 

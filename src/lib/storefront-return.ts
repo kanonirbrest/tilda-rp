@@ -1,9 +1,11 @@
 import { normalizeTimeInput } from "@/lib/exhibition-time";
+import { GATSBY_EVENT } from "@/lib/gatsby/event";
 import { hallEventByKind } from "@/lib/hall/events";
 import {
   BELYE_NOCHI_18_SLOT_KIND,
   DOM_ROZHDESTVA_SLOT_KIND,
   GARDENS_OF_DREAMS_SLOT_KIND,
+  GATSBY_DOM_ROZHDESTVA_SLOT_KIND,
   NEBO_REKA_SLOT_KIND,
   NIGHT_OF_MUSEUMS_SLOT_KIND,
   VIVALDI_CONCERT_SLOT_KIND,
@@ -69,6 +71,9 @@ export function storefrontRetryHref(order: StorefrontOrder): string | null {
   if (kind === DOM_ROZHDESTVA_SLOT_KIND) {
     if (!order.date || !order.time) return null;
     return withCounts("/dom-rozhdestva", order, { date: order.date, time: order.time });
+  }
+  if (kind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) {
+    return withCounts(GATSBY_EVENT.path, order);
   }
   if (kind === NIGHT_OF_MUSEUMS_SLOT_KIND || kind === BELYE_NOCHI_18_SLOT_KIND) {
     if (!order.date || !order.time) return null;

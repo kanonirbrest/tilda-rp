@@ -37,6 +37,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/koncert-vivaldi", label: "Времена года. Антонио Вивальди", hint: "13 октября, 20:00" },
       { href: "/koncert-vivaldi/26-10", label: "Времена года. Антонио Вивальди", hint: "26 октября, 20:00" },
       { href: "/simfonicheskiy-orkestr", label: "Симфонический оркестр в Доме Рождества", hint: "6 января, 21:00" },
+      { href: "/noch-v-stile-getsbi", label: "Ночь в стиле Гэтсби", hint: "2 января, 21:00 · иммерсивная вечеринка" },
     ],
   },
   {

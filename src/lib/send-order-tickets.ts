@@ -3,7 +3,7 @@ import { isOutboundMailConfigured, sendTicketEmail } from "./mail";
 import { getPublicAppBaseUrl } from "./request-origin";
 import { paidCentsForOrderTicketAtIndex } from "./ticket-refund-alloc";
 import { BELYE_NOCHI_18_SLOT_KIND } from "./slot-kind";
-import { tierTicketSingularRu } from "./slot-pricing";
+import { ticketTypeLabel } from "./slot-pricing";
 import { isNeboGiftOpenDateSlot } from "./nebo-reka/ensure-gift-slot";
 import { prisma } from "./prisma";
 
@@ -86,9 +86,9 @@ export async function sendOrderTicketsEmail(
         qrUrl,
         ticketTierLabel:
           t.seatLabel ??
-          (full.slot.kind === BELYE_NOCHI_18_SLOT_KIND ?
-            undefined
-          : t.tier ? tierTicketSingularRu(t.tier) : undefined),
+          (full.slot.kind === BELYE_NOCHI_18_SLOT_KIND
+            ? undefined
+            : ticketTypeLabel(full.slot.kind, t.tier)),
         admissionCount: multiPdf ? 1 : t.admissionCount,
         ticketOrdinal: multiPdf ? { index: i + 1, total: tickets.length } : undefined,
         slotKind: full.slot.kind,

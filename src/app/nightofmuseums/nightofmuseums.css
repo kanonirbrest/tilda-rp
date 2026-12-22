@@ -171,6 +171,15 @@ body:has(.nom-page) {
   min-width: 0;
 }
 
+.nom-ticket-hint {
+  margin: 4px 0 0;
+  font-family: var(--t-text-font, inherit);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.7);
+}
+
 /* Как .dei-plain-stepper / .dei-plain-step / .dei-plain-stepper-val */
 .nom-qty {
   display: flex;

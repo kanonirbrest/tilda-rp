@@ -9,8 +9,7 @@
  * (`BEPAID_DR_SHOP_ID` / `BEPAID_DR_SECRET_KEY`). На заказе хранится `bepaidShop`,
  * возврат идёт ключом того магазина, которым создан платёж.
  */
-import { hallEventByKind } from "@/lib/hall/events";
-import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
+import { isDomRozhdestvaFamilyKind } from "@/lib/slot-kind";
 
 /** Основной магазин: все витрины, кроме Дома Рождества, и заказы до разделения. */
 export const BEPAID_SHOP_DEFAULT = "default";
@@ -20,9 +19,7 @@ export const BEPAID_SHOP_DR = "dr";
 export type BepaidShopId = typeof BEPAID_SHOP_DEFAULT | typeof BEPAID_SHOP_DR;
 
 export function bepaidShopForSlotKind(kind: string | null | undefined): BepaidShopId {
-  return kind === DOM_ROZHDESTVA_SLOT_KIND || hallEventByKind(kind) != null
-    ? BEPAID_SHOP_DR
-    : BEPAID_SHOP_DEFAULT;
+  return isDomRozhdestvaFamilyKind(kind) ? BEPAID_SHOP_DR : BEPAID_SHOP_DEFAULT;
 }
 
 /** null и любое неизвестное значение — основной магазин. */

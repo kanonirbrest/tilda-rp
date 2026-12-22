@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
 import { formatMinorUnits } from "@/lib/money";
-import { getExhibitionTimezone, dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
+import { getExhibitionTimezone, dateKeyInTz, formatWallDateLongRu, timeKeyInTz } from "@/lib/exhibition-time";
+import { isGatsbySlotKind } from "@/lib/gatsby/event";
 import {
   DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK,
   SYMPHONY_DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK,
@@ -133,6 +134,7 @@ function img(src: string | null, className: string, extra = ""): string {
 
 export type DomRozhdestvaTicketFields = {
   date: string;
+  dateLong: string;
   time: string;
   price: string;
   orderId: string;
@@ -148,6 +150,7 @@ export function domRozhdestvaTicketFields(opts: TicketPdfInput): DomRozhdestvaTi
   const eventTime = sanitizeForPdfText(timeKeyInTz(opts.startsAt, tz));
   return {
     date: formatDateDot(opts.startsAt, tz),
+    dateLong: sanitizeForPdfText(formatWallDateLongRu(opts.startsAt, tz).replace(/\s*г\.?\s*$/u, "")),
     time: eventTime,
     price: formatPrice(opts.amountCents, opts.currency),
     orderId: sanitizeForPdfText(opts.orderId),
@@ -179,11 +182,13 @@ export async function buildDomRozhdestvaTicketHtml(
   const shell = mode === "shell";
   const hall = hallEventByKind(opts.slotKind);
   const isConcert = hall != null;
+  const isGatsby = isGatsbySlotKind(opts.slotKind);
   const fields = shell
-    ? { date: "", time: "", price: "", orderId: "", type: "", entryTime: "", eventTime: "" }
+    ? { date: "", dateLong: "", time: "", price: "", orderId: "", type: "", entryTime: "", eventTime: "" }
     : domRozhdestvaTicketFields(opts);
   const {
     date: dateStr,
+    dateLong,
     time: timeStr,
     price: priceStr,
     orderId,
@@ -204,22 +209,42 @@ export async function buildDomRozhdestvaTicketHtml(
 
   const background = assetDataUrl("background.jpg") ?? assetDataUrl("background.png");
   const logo = assetDataUrl("logo.png");
-  const train = isConcert ? null : assetDataUrl("train.png");
-  const drum = isConcert ? null : assetDataUrl("drum.png");
-  const nutcracker = isConcert ? null : assetDataUrl("nutcracker.png");
+  const train = isConcert || isGatsby ? null : assetDataUrl("train.png");
+  const drum = isConcert || isGatsby ? null : assetDataUrl("drum.png");
+  const nutcracker = isConcert || isGatsby ? null : assetDataUrl("nutcracker.png");
   const violin = isConcert ? assetDataUrl("violin.png") : null;
   const dei = assetDataUrl("dei-logo.png");
   const razman = assetDataUrl("razman-logo.png");
-  const dividers = assetDataUrl(isConcert ? "meta-dividers-symphony.svg" : "meta-dividers.svg");
+  const dividers = isGatsby
+    ? null
+    : assetDataUrl(isConcert ? "meta-dividers-symphony.svg" : "meta-dividers.svg");
   const faces = cyGroteskFaces();
-  const legalBlock = isConcert ? SYMPHONY_DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK : DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK;
-  const titleHtml = isConcert
-    ? concertTitleHtml(hall.title)
-    : "Интерактивное пространство<br/>«Дом Рождества»";
-  const ageLabel = isConcert ? sanitizeForPdfText(hall.ageRating ?? "6+") : "0+";
+  const legalBlock =
+    isConcert || isGatsby ? SYMPHONY_DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK : DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK;
+  const titleHtml = isGatsby
+    ? `<svg class="gatsby-title-svg" width="655" height="102" viewBox="0 0 655 102" aria-hidden="true">
+      <defs>
+        <linearGradient id="gatsbyGold" x1="20%" y1="0%" x2="80%" y2="100%">
+          <stop offset="0.27" stop-color="#ffe89d"/>
+          <stop offset="0.71" stop-color="#f6be63"/>
+        </linearGradient>
+      </defs>
+      <text x="327.5" y="42" text-anchor="middle" fill="url(#gatsbyGold)" font-family="Cy Grotesk Grand, sans-serif" font-weight="700" font-size="44">НОЧЬ В СТИЛЕ</text>
+      <text x="327.5" y="92" text-anchor="middle" fill="url(#gatsbyGold)" font-family="Cy Grotesk Grand, sans-serif" font-weight="700" font-size="44">ГЭТСБИ</text>
+    </svg>`
+    : isConcert
+      ? concertTitleHtml(hall.title)
+      : "Интерактивное пространство<br/>«Дом Рождества»";
+  const ageLabel = isGatsby
+    ? "18+"
+    : isConcert
+      ? sanitizeForPdfText(hall.ageRating ?? "6+")
+      : "0+";
   const primerExtra = isConcert
     ? "Симфонический оркестр вход выставку начало мероприятия"
-    : "";
+    : isGatsby
+      ? "иммерсивная вечеринка НОЧЬ В СТИЛЕ ГЭТСБИ Dress-code Стандарт января"
+      : "";
 
   if (!background || !logo) {
     console.warn("[ticket-pdf] Дом Рождества: нет background или logo в assets/tickets/dom-rozhdestva/");
@@ -550,6 +575,88 @@ export async function buildDomRozhdestvaTicketHtml(
       top: 491px;
       z-index: 2;
     }
+    .sheet--gatsby .title-eyebrow {
+      position: absolute;
+      left: 50%;
+      top: 211px;
+      transform: translateX(-50%);
+      margin: 0;
+      width: 541px;
+      font-weight: 700;
+      font-size: 23px;
+      line-height: 1.2;
+      text-align: center;
+      color: #ffffff;
+      text-shadow: 0px 3.621px 11.134px rgba(0, 0, 0, 0.68);
+    }
+    .gatsby-title-svg {
+      position: absolute;
+      left: 50%;
+      top: 236px;
+      transform: translateX(-50%);
+      display: block;
+      overflow: visible;
+    }
+    .when-pill {
+      position: absolute;
+      left: 50%;
+      top: 379px;
+      transform: translateX(-50%);
+      width: 575px;
+      height: 53px;
+      border: 1px solid #ffe491;
+      border-radius: 11px;
+      box-shadow: 0 4px 4px #00000040;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: #ffe491;
+      font-weight: 700;
+      font-size: 31px;
+      line-height: 1;
+      text-shadow: 0 2px 4px #00000040;
+    }
+    .when-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ffe491;
+      flex: none;
+    }
+    .gatsby-type {
+      position: absolute;
+      left: 50%;
+      top: 442px;
+      transform: translateX(-50%);
+      margin: 0;
+      width: 575px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 22px;
+      line-height: 1.2;
+      color: #ffffff;
+    }
+    .sheet--gatsby .label-venue { top: 482px; }
+    .sheet--gatsby .venue-block { top: 506px; }
+    .sheet--gatsby .label-price { top: 572px; }
+    .sheet--gatsby .value-price {
+      top: 596px;
+      width: 338px;
+      height: 27px;
+    }
+    .sheet--gatsby .label-order { top: 637px; }
+    .sheet--gatsby .value-order { top: 666px; }
+    .sheet--gatsby .legal {
+      top: 742px;
+      height: 255px;
+    }
+    .sheet--gatsby .legal-p { margin: 0 0 6px; }
+    .sheet--gatsby .qr-frame {
+      top: 491px;
+      z-index: 2;
+    }
+    .sheet--gatsby .age { left: 71px; }
     .violin-wrap {
       position: absolute;
       left: 358.87px;
@@ -614,7 +721,7 @@ export async function buildDomRozhdestvaTicketHtml(
     <span class="w400">АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя 0123456789 BYN</span>
     <span class="w700">Интерактивное пространство Дом Рождества Машерова Взрослый Единый ${primerExtra}</span>
   </div>
-  <div class="sheet${isConcert ? " sheet--concert" : ""}">
+  <div class="sheet${isConcert ? " sheet--concert" : isGatsby ? " sheet--gatsby" : ""}">
     ${img(background, "bg")}
     ${img(train, "train")}
     ${
@@ -624,9 +731,13 @@ export async function buildDomRozhdestvaTicketHtml(
     }
     ${img(logo, "logo")}
     <p class="by-line">BY RAZMAN PRODUCTION</p>
-    <p class="title">${titleHtml}</p>
+    ${isGatsby ? `<p class="title-eyebrow">иммерсивная вечеринка</p>` : ""}
+    ${isGatsby ? titleHtml : `<p class="title">${titleHtml}</p>`}
     ${
-      isConcert
+      isGatsby
+        ? `<div class="when-pill"><span>${escapeHtml(dateLong)}</span><span class="when-dot"></span><span>${escapeHtml(eventTime)}</span></div>
+    ${typeStr ? `<p class="gatsby-type">${escapeHtml(typeStr)}</p>` : ""}`
+        : isConcert
         ? `<p class="label label-date">дата</p>
     <p class="value value-date">${escapeHtml(dateStr)}</p>
     <p class="label label-entry">вход<br/>на выставку</p>

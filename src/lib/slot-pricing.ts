@@ -3,6 +3,7 @@
  * в копейках; в bePaid уходит та же сумма в копейках.
  */
 import type { Slot, TicketTier } from "@prisma/client";
+import { gatsbyTierLabel, isGatsbySlotKind } from "@/lib/gatsby/event";
 
 export function unitPriceCents(slot: Slot, tier: TicketTier): number {
   switch (tier) {
@@ -63,15 +64,29 @@ export function tierTicketSingularRu(tier: TicketTier): string {
   }
 }
 
+export function ticketTypeLabel(
+  kind: string | null | undefined,
+  tier: TicketTier | null | undefined,
+): string | undefined {
+  if (!tier) return undefined;
+  if (isGatsbySlotKind(kind)) return gatsbyTierLabel(tier);
+  return tierTicketSingularRu(tier);
+}
+
 const TIER_RU: Record<TicketTier, string> = {
   ADULT: "взрослых",
   CHILD: "детских",
   CONCESSION: "льготных",
 };
 
-export function linesSummaryRu(lines: { tier: TicketTier; quantity: number }[]): string {
+export function linesSummaryRu(
+  lines: { tier: TicketTier; quantity: number }[],
+  kind?: string | null,
+): string {
   const parts = lines
     .filter((l) => l.quantity > 0)
-    .map((l) => `${TIER_RU[l.tier]}: ${l.quantity}`);
+    .map((l) =>
+      isGatsbySlotKind(kind) ? `${gatsbyTierLabel(l.tier)}: ${l.quantity}` : `${TIER_RU[l.tier]}: ${l.quantity}`,
+    );
   return parts.length ? parts.join(", ") : "";
 }

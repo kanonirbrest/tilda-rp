@@ -4,7 +4,7 @@ import { buildTicketPdf } from "@/lib/pdf-ticket";
 import { getPublicAppBaseUrl } from "@/lib/request-origin";
 import { paidCentsForOrderTicketAtIndex } from "@/lib/ticket-refund-alloc";
 import { BELYE_NOCHI_18_SLOT_KIND } from "@/lib/slot-kind";
-import { tierTicketSingularRu } from "@/lib/slot-pricing";
+import { ticketTypeLabel } from "@/lib/slot-pricing";
 import { isNeboGiftOpenDateSlot } from "@/lib/nebo-reka/ensure-gift-slot";
 import { printTicketQrUrl } from "@/lib/print-ticket-token";
 
@@ -59,9 +59,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
       qrUrl,
       ticketTierLabel:
         ticket.seatLabel ??
-        (ticket.order.slot.kind === BELYE_NOCHI_18_SLOT_KIND ?
-          undefined
-        : ticket.tier ? tierTicketSingularRu(ticket.tier) : undefined),
+        (ticket.order.slot.kind === BELYE_NOCHI_18_SLOT_KIND
+          ? undefined
+          : ticketTypeLabel(ticket.order.slot.kind, ticket.tier)),
       admissionCount: multiPdf ? 1 : ticket.admissionCount,
       ticketOrdinal:
         multiPdf && idx >= 0

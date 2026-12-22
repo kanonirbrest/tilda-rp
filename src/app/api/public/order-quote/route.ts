@@ -9,11 +9,12 @@ import { messageForResolveFailure } from "@/lib/resolve-checkout-messages";
 import { resolvePromoForQuote } from "@/lib/resolve-order-promo";
 import { resolveCheckoutSlot } from "@/lib/resolve-checkout-slot";
 import { ensureDomRozhdestvaSlots } from "@/lib/dom-rozhdestva/ensure-slots";
+import { ensureGatsbySlot } from "@/lib/gatsby/ensure-slot";
 import {
   DOM_ROZHDESTVA_SALES_CLOSED_HINT,
   isDomRozhdestvaSaleOpen,
 } from "@/lib/dom-rozhdestva/schedule";
-import { DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
+import { DOM_ROZHDESTVA_SLOT_KIND, GATSBY_DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
 import { buildLinesFromCounts, totalCentsForLines } from "@/lib/slot-pricing";
 import { parseTicketCountParam } from "@/lib/ticket-checkout-params";
 
@@ -75,6 +76,9 @@ export async function GET(req: Request) {
   try {
     if (slotKind === DOM_ROZHDESTVA_SLOT_KIND) {
       await ensureDomRozhdestvaSlots();
+    }
+    if (slotKind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) {
+      await ensureGatsbySlot();
     }
     const resolved =
       giftOpenDate ?

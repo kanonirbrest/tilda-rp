@@ -4,8 +4,9 @@ import { getRequestOrigin } from "@/lib/request-origin";
 import { absoluteRedirectFromRequest, payHtmlError } from "@/lib/pay-http";
 import { messageForResolveFailure } from "@/lib/resolve-checkout-messages";
 import { ensureDomRozhdestvaSlots } from "@/lib/dom-rozhdestva/ensure-slots";
+import { ensureGatsbySlot } from "@/lib/gatsby/ensure-slot";
 import { resolveCheckoutSlot } from "@/lib/resolve-checkout-slot";
-import { DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
+import { DOM_ROZHDESTVA_SLOT_KIND, GATSBY_DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
 import { buildLinesFromCounts } from "@/lib/slot-pricing";
 import {
   hasDateAndTimeInQuery,
@@ -47,6 +48,9 @@ export async function GET(req: Request) {
 
   if (slotKind === DOM_ROZHDESTVA_SLOT_KIND) {
     await ensureDomRozhdestvaSlots();
+  }
+  if (slotKind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) {
+    await ensureGatsbySlot();
   }
 
   const resolved = await resolveCheckoutSlot({

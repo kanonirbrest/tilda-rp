@@ -4,6 +4,7 @@ import { adminCorsHeaders, jsonWithCors, requireAdmin } from "@/lib/admin-api";
 import { getExhibitionTimezone, dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
 import { expireStalePendingOrders } from "@/lib/expire-pending-orders";
 import { ensureDomRozhdestvaSlots } from "@/lib/dom-rozhdestva/ensure-slots";
+import { ensureGatsbySlot } from "@/lib/gatsby/ensure-slot";
 import { ensureGardensSlots } from "@/lib/gardens-of-dreams/ensure-slots";
 import { normalizeSlotKind } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
@@ -20,6 +21,7 @@ export async function GET(req: Request) {
   /** Сеансы «Сады сновидений» и «Дом Рождества» из расписания в коде — иначе не видны, пока никто не открыл витрину. */
   await ensureGardensSlots();
   await ensureDomRozhdestvaSlots();
+  await ensureGatsbySlot();
 
   const url = new URL(req.url);
   const activeOnly = url.searchParams.get("active") !== "all";

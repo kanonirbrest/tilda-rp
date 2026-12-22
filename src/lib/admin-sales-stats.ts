@@ -8,6 +8,7 @@ import {
   domRozhdestvaReportKey,
   groupReportKey,
 } from "@/lib/dom-rozhdestva/sales-skus";
+import { isGatsbySlotKind } from "@/lib/gatsby/event";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 
 /** Верхняя граница отчёта, чтобы не выгружать всю историю одним запросом. */
@@ -159,6 +160,11 @@ const TIER_ROWS: { key: string; label: string; tier: TicketTier | null }[] = [
   { key: "tier:ADULT", label: "Взрослый", tier: "ADULT" },
   { key: "tier:CHILD", label: "Детский", tier: "CHILD" },
   { key: "tier:CONCESSION", label: "Льготный", tier: "CONCESSION" },
+];
+
+const GATSBY_TIER_ROWS: { key: string; label: string }[] = [
+  { key: "tier:CONCESSION", label: "Dress-code Гэтсби" },
+  { key: "tier:ADULT", label: "Стандарт" },
 ];
 
 function tierKey(tier: TicketTier | null): string {
@@ -317,7 +323,9 @@ export async function querySalesStats(params: {
 
   const tierRowDefs = drCatalog
     ? DOM_ROZHDESTVA_SALES_CATALOG
-    : TIER_ROWS.map((row) => ({ key: row.key, label: row.label }));
+    : isGatsbySlotKind(slotKind)
+      ? GATSBY_TIER_ROWS
+      : TIER_ROWS.map((row) => ({ key: row.key, label: row.label }));
   const rows: SalesReportRow[] = tierRowDefs.map((r) => {
     const cell = tierCells.get(r.key) ?? emptyCell();
     return { key: r.key, label: r.label, kind: "tier" as const, quota: null, ...cell };

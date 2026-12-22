@@ -282,7 +282,7 @@ export async function fulfillPaidOrder(
         slotStartsAt: full.slot.startsAt.toISOString(),
         usedAt: null,
         linesSummary:
-          full.lines.length > 0 ? linesSummaryRu(full.lines) : null,
+          full.lines.length > 0 ? linesSummaryRu(full.lines, full.slot.kind) : null,
         admissionCount: admissionTotal,
       });
     } catch (err) {

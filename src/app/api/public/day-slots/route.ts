@@ -15,11 +15,12 @@ import {
   parseEventSessionTimeRangeFromTitle,
 } from "@/lib/event-session-title";
 import { ensureDomRozhdestvaSlots } from "@/lib/dom-rozhdestva/ensure-slots";
+import { ensureGatsbySlot } from "@/lib/gatsby/ensure-slot";
 import {
   DOM_ROZHDESTVA_SALES_CLOSED_HINT,
   isDomRozhdestvaSaleOpen,
 } from "@/lib/dom-rozhdestva/schedule";
-import { DOM_ROZHDESTVA_SLOT_KIND, isEventSessionSlotKind, normalizeSlotKind } from "@/lib/slot-kind";
+import { DOM_ROZHDESTVA_SLOT_KIND, GATSBY_DOM_ROZHDESTVA_SLOT_KIND, isEventSessionSlotKind, normalizeSlotKind } from "@/lib/slot-kind";
 import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
 import { extraOccupancyForSlots } from "@/lib/slot-external-occupancy";
 
@@ -49,6 +50,9 @@ export async function GET(req: Request) {
   try {
     await expireStalePendingOrders();
     const tz = getExhibitionTimezone();
+    if (slotKind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) {
+      await ensureGatsbySlot();
+    }
     if (slotKind === DOM_ROZHDESTVA_SLOT_KIND) {
       await ensureDomRozhdestvaSlots();
       if (!isDomRozhdestvaSaleOpen(new Date(), tz)) {

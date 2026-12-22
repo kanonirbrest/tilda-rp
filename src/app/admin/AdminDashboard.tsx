@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GardensSeatSalesEditor } from "@/components/gardens-seat-sales-editor";
+import { GATSBY_EVENT, gatsbyTierLabel, isGatsbySlotKind } from "@/lib/gatsby/event";
 import { HALL_EVENTS, hallEventByKind } from "@/lib/hall/events";
 import { isConcertSlotKind } from "@/lib/concert-seats";
 import { VivaldiSeatStaff } from "@/components/vivaldi-seat-staff";
@@ -17,6 +18,7 @@ import {
   BELYE_NOCHI_18_SLOT_KIND,
   DOM_ROZHDESTVA_SLOT_KIND,
   GARDENS_OF_DREAMS_SLOT_KIND,
+  GATSBY_DOM_ROZHDESTVA_SLOT_KIND,
   NEBO_REKA_SLOT_KIND,
   VIVALDI_CONCERT_SLOT_KIND,
   NIGHT_OF_MUSEUMS_SLOT_KIND,
@@ -298,6 +300,7 @@ const ADMIN_TICKET_STOREFRONTS = [
   { href: "/koncert-vivaldi", label: "Вивальди (13 окт)" },
   { href: "/koncert-vivaldi/26-10", label: "Вивальди (26 окт)" },
   ...HALL_EVENTS.map((event) => ({ href: event.path, label: event.title })),
+  { href: GATSBY_EVENT.path, label: "Ночь в стиле Гэтсби" },
   { href: "/buy-tickets-summer", label: "Лето (Tilda)" },
   { href: "/buy-tickets-smr", label: "Лето v2" },
   { href: "/sady-snovideniy", label: "Сады сновидений (6 июл)" },
@@ -327,6 +330,7 @@ function slotSalesChannelLabel(kind: string): string {
   if (kind === GARDENS_OF_DREAMS_SLOT_KIND) return "Сады сновидений";
   if (kind === VIVALDI_CONCERT_SLOT_KIND) return "Времена года. Антонио Вивальди";
   if (kind === DOM_ROZHDESTVA_SLOT_KIND) return "Дом Рождества";
+  if (kind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) return "Ночь в стиле Гэтсби";
   return hallEventByKind(kind)?.title ?? kind;
 }
 
@@ -344,7 +348,11 @@ type AdminModal =
   | { type: "promo-new" }
   | { type: "promo-edit"; promo: PromoRow };
 
-function tierRu(t: string): string {
+function tierRu(t: string, kind?: string): string {
+  if (isGatsbySlotKind(kind)) {
+    if (t === "ADULT") return "стандарт";
+    if (t === "CONCESSION") return "dress-code";
+  }
   if (t === "ADULT") return "взр.";
   if (t === "CHILD") return "дет.";
   return "льг.";
@@ -1094,7 +1102,7 @@ function OrderModalBody({
               const seatPart = seat ? `${seat} · ` : "";
               const tierPart =
                 seat ? ""
-                : t.tier ? `${tierTicketSingularRu(t.tier)} · `
+                : t.tier ? `${isGatsbySlotKind(o.slot.kind) ? gatsbyTierLabel(t.tier) : tierTicketSingularRu(t.tier)} · `
                 : "тип не указан · ";
               const scanPart = t.refundedAt ? `возврат ${formatDisplayDateTime(t.refundedAt)}`
               : t.usedAt ? `отмечен ${formatDisplayDateTime(t.usedAt)}`
@@ -1217,7 +1225,7 @@ function OrderModalBody({
         <ul className="admin-detail-lines">
           {o.lines.map((l, i) => (
             <li key={i}>
-              <span className="mono">{tierRu(l.tier)}</span> ×{l.quantity} ·{" "}
+              <span className="mono">{tierRu(l.tier, o.slot.kind)}</span> ×{l.quantity} ·{" "}
               {formatMinorUnits(l.unitPriceCents, o.currency)} за ед.
             </li>
           ))}

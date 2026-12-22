@@ -9,8 +9,9 @@ import { getRequestOrigin } from "@/lib/request-origin";
 import { messageForResolveFailure } from "@/lib/resolve-checkout-messages";
 import { resolveCheckoutSlot } from "@/lib/resolve-checkout-slot";
 import { ensureDomRozhdestvaSlots } from "@/lib/dom-rozhdestva/ensure-slots";
+import { ensureGatsbySlot } from "@/lib/gatsby/ensure-slot";
 import { ensureNeboGiftOpenDateSlot } from "@/lib/nebo-reka/ensure-gift-slot";
-import { DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
+import { DOM_ROZHDESTVA_SLOT_KIND, GATSBY_DOM_ROZHDESTVA_SLOT_KIND, normalizeSlotKind } from "@/lib/slot-kind";
 import { buildLinesFromCounts, type LineInput } from "@/lib/slot-pricing";
 import {
   hasDateAndTimeInQuery,
@@ -99,6 +100,9 @@ export async function POST(req: Request) {
 
   if (slotKind === DOM_ROZHDESTVA_SLOT_KIND) {
     await ensureDomRozhdestvaSlots();
+  }
+  if (slotKind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) {
+    await ensureGatsbySlot();
   }
 
   const resolved =
