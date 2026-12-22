@@ -5,6 +5,7 @@ import { PaymentRetryNotice } from "@/components/payment-retry-notice";
 import { PhoneCountryField } from "@/components/phone-country-field";
 import { PolicyConsentField } from "@/components/policy-consent-field";
 import { GardensSchemePanzoom } from "@/components/gardens-scheme-panzoom";
+import { HallSeatMap } from "@/components/hall-seat-map";
 import { VivaldiSeatMap } from "@/components/vivaldi-seat-map";
 import { isPhoneComplete, toE164Phone } from "@/lib/phone-countries";
 import { DEI_POLICY_CONSENT_ERROR } from "@/lib/policy-consent";
@@ -14,7 +15,7 @@ import { formatGardensCheckoutError } from "@/lib/seat-checkout-errors";
 import { VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
 import { vivaldiVolumeDiscountCents, vivaldiVolumeDiscountHint } from "@/lib/vivaldi/pricing";
 import { formatVivaldiPerformanceDateLabel } from "@/lib/vivaldi/schedule";
-import type { VivaldiSeat } from "@/lib/vivaldi/seat-map";
+import type { ConcertSeat } from "@/lib/concert-seat";
 
 const PHONE_COUNTRIES = ["by", "ru"] as const;
 
@@ -38,7 +39,7 @@ type SeatMapResponse = {
   slotId: string;
   title: string;
   currency: string;
-  seats: VivaldiSeat[];
+  seats: ConcertSeat[];
   occupied: string[];
   error?: string;
   hint?: string;
@@ -61,12 +62,14 @@ type SeatQuoteResponse = {
 };
 
 type VivaldiTicketsPageProps = {
-  initialSeats: VivaldiSeat[];
+  initialSeats: ConcertSeat[];
   date: string;
   time: string;
   title: string;
   /** Скидка 10% от 3 билетов. На 26 октября выключена. */
   volumeDiscount?: boolean;
+  /** Концерт в зале Дома Рождества: kind из HALL_EVENTS. Без него — Вивальди. */
+  hallKind?: string;
 };
 
 function formatMoney(cents: number, currency: string): string {
@@ -88,7 +91,9 @@ export function VivaldiTicketsPage({
   time: initialTime,
   title: initialTitle,
   volumeDiscount = false,
+  hallKind,
 }: VivaldiTicketsPageProps) {
+  const SeatMap = hallKind ? HallSeatMap : VivaldiSeatMap;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [date, setDate] = useState(initialDate);
@@ -97,7 +102,7 @@ export function VivaldiTicketsPage({
   const [slotId, setSlotId] = useState("");
   const [sessionTitle, setSessionTitle] = useState(initialTitle);
   const [currency, setCurrency] = useState("BYN");
-  const [seats, setSeats] = useState<VivaldiSeat[]>(initialSeats);
+  const [seats, setSeats] = useState<ConcertSeat[]>(initialSeats);
   const [occupiedKeys, setOccupiedKeys] = useState<string[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [name, setName] = useState("");
@@ -166,10 +171,12 @@ export function VivaldiTicketsPage({
       setLoadError("");
       try {
         const r = await fetch(
-          `/api/public/vivaldi-session?date=${encodeURIComponent(initialDate)}`,
+          hallKind
+            ? `/api/public/hall-session?kind=${encodeURIComponent(hallKind)}`
+            : `/api/public/vivaldi-session?date=${encodeURIComponent(initialDate)}`,
         );
         const body = await readResponseJson<SessionResponse>(r);
-        if (!r.ok) throw new Error(body.hint || body.error || "vivaldi-session");
+        if (!r.ok) throw new Error(body.hint || body.error || "session");
         if (!body.session) throw new Error("Сеанс не найден.");
         if (!cancelled) await loadSeatMap(body.session);
       } catch (e) {
@@ -189,7 +196,7 @@ export function VivaldiTicketsPage({
     return () => {
       cancelled = true;
     };
-  }, [initialDate, loadSeatMap]);
+  }, [hallKind, initialDate, loadSeatMap]);
 
   useEffect(() => {
     if (!slotId || selectedKeys.length === 0) {
@@ -336,7 +343,7 @@ export function VivaldiTicketsPage({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          slotKind: VIVALDI_CONCERT_SLOT_KIND,
+          slotKind: hallKind ?? VIVALDI_CONCERT_SLOT_KIND,
           slotId,
           seats: selectedKeys,
           name: name.trim(),
@@ -371,8 +378,8 @@ export function VivaldiTicketsPage({
   return (
     <main className="god-page">
       <header className="god-head">
-        <p className="god-head__kicker">Антонио Вивальди</p>
-        <h1 className="god-head__title">Времена года</h1>
+        {hallKind ? null : <p className="god-head__kicker">Антонио Вивальди</p>}
+        <h1 className="god-head__title">{hallKind ? initialTitle : "Времена года"}</h1>
         {date ? (
           <p className="god-head__session">
             {formatVivaldiPerformanceDateLabel(date)}
@@ -396,7 +403,7 @@ export function VivaldiTicketsPage({
           </p>
           <div className="god-map-scroll">
             <GardensSchemePanzoom>
-              <VivaldiSeatMap
+              <SeatMap
                 seats={seats}
                 occupied={occupied}
                 selected={selected}

@@ -6,36 +6,10 @@ import { expireStalePendingOrders } from "@/lib/expire-pending-orders";
 import { ensureDomRozhdestvaSlots } from "@/lib/dom-rozhdestva/ensure-slots";
 import { ensureGardensSlots } from "@/lib/gardens-of-dreams/ensure-slots";
 import { normalizeSlotKind } from "@/lib/slot-kind";
+import { slotOrderLineStatsMap } from "@/lib/slot-order-line-stats";
 
 export async function OPTIONS(req: Request) {
   return new Response(null, { status: 204, headers: adminCorsHeaders(req) });
-}
-
-async function slotStatsMap(slotIds: string[]) {
-  const map = new Map<string, { soldPaid: number; pendingReserved: number }>();
-  for (const id of slotIds) map.set(id, { soldPaid: 0, pendingReserved: 0 });
-  if (slotIds.length === 0) return map;
-
-  const rows = await prisma.orderLine.findMany({
-    where: {
-      order: {
-        slotId: { in: slotIds },
-        status: { in: ["PAID", "PENDING"] },
-      },
-    },
-    select: {
-      quantity: true,
-      order: { select: { status: true, slotId: true } },
-    },
-  });
-  for (const row of rows) {
-    const sid = row.order.slotId;
-    const m = map.get(sid);
-    if (!m) continue;
-    if (row.order.status === "PAID") m.soldPaid += row.quantity;
-    else m.pendingReserved += row.quantity;
-  }
-  return map;
 }
 
 export async function GET(req: Request) {
@@ -56,7 +30,7 @@ export async function GET(req: Request) {
   });
 
   const tz = getExhibitionTimezone();
-  const stats = await slotStatsMap(slots.map((s) => s.id));
+  const stats = await slotOrderLineStatsMap(slots.map((s) => s.id));
 
   const payload = slots.map((s) => {
     const st = stats.get(s.id)!;

@@ -13,10 +13,10 @@ import {
 } from "@/lib/gardens-of-dreams/seat-map";
 import { resolveCheckoutSlot } from "@/lib/resolve-checkout-slot";
 import { expireStalePendingOrdersAndReleaseSeats } from "@/lib/expire-pending-orders";
-import { GARDENS_OF_DREAMS_SLOT_KIND, VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
-import { ensureVivaldiSlots, findVivaldiOccupiedSeatKeys, vivaldiSeatSaleOverridesForSlot } from "@/lib/vivaldi/ensure-slots";
-import { buildVivaldiSeatMapWithOverrides } from "@/lib/vivaldi/seat-map";
-import { vivaldiDateForStartsAt } from "@/lib/vivaldi/schedule";
+import { GARDENS_OF_DREAMS_SLOT_KIND } from "@/lib/slot-kind";
+import { buildConcertSeats, isConcertSlotKind } from "@/lib/concert-seats";
+import { ensureHallSlots } from "@/lib/hall/ensure-slots";
+import { ensureVivaldiSlots, findVivaldiOccupiedSeatKeys } from "@/lib/vivaldi/ensure-slots";
 
 export async function OPTIONS(req: Request) {
   return new NextResponse(null, { status: 204, headers: publicReadCorsHeaders(req) });
@@ -35,6 +35,7 @@ export async function GET(req: Request) {
   try {
     await ensureGardensSlots();
     await ensureVivaldiSlots();
+    await ensureHallSlots();
     await expireStalePendingOrdersAndReleaseSeats();
 
     const resolved = await resolveCheckoutSlot({
@@ -57,8 +58,7 @@ export async function GET(req: Request) {
     }
 
     const slot = resolved.slot;
-    if (slot.kind === VIVALDI_CONCERT_SLOT_KIND) {
-      const date = vivaldiDateForStartsAt(slot.startsAt);
+    if (isConcertSlotKind(slot.kind)) {
       const occupied = [...(await findVivaldiOccupiedSeatKeys(slot.id))];
       return jsonPublicReadResponse(
         req,
@@ -67,13 +67,8 @@ export async function GET(req: Request) {
           title: slot.title,
           startsAt: slot.startsAt.toISOString(),
           currency: slot.currency,
-          seats: buildVivaldiSeatMapWithOverrides(date, vivaldiSeatSaleOverridesForSlot(slot)),
+          seats: buildConcertSeats(slot),
           occupied,
-          prices: {
-            rowB1: 14_000,
-            row130: 13_000,
-            row120: 12_000,
-          },
         },
         200,
       );

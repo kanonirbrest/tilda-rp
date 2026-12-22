@@ -7,6 +7,7 @@ import {
   redeemDeiClubPromoCode,
   computeDeiClubPromoAmounts,
 } from "@/lib/dei-club-promo";
+import { hallEventByKind } from "@/lib/hall/events";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import {
   computePromoAmounts,
@@ -59,7 +60,7 @@ export async function resolvePromoForQuote(
   if (!norm) return null;
 
   if (isDeiClubDrPromoCode(norm)) {
-    if (slot.kind !== DOM_ROZHDESTVA_SLOT_KIND) {
+    if (slot.kind !== DOM_ROZHDESTVA_SLOT_KIND && hallEventByKind(slot.kind) == null) {
       return {
         applied: false,
         error: "PROMO_WRONG_CHANNEL",
@@ -198,7 +199,7 @@ export async function applyPromoAtCheckout(
   }
 
   if (isDeiClubDrPromoCode(norm)) {
-    if (params.slot.kind !== DOM_ROZHDESTVA_SLOT_KIND) {
+    if (params.slot.kind !== DOM_ROZHDESTVA_SLOT_KIND && hallEventByKind(params.slot.kind) == null) {
       throw new PromoApplyError(PROMO_WRONG_CHANNEL_HINT, "PROMO_WRONG_CHANNEL");
     }
     return reserveClubBotPromo(tx, norm, params.subtotalCents, params.skipPayment);

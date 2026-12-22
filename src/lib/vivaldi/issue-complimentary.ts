@@ -8,10 +8,7 @@ import {
   seatReservationStillHoldsSeat,
 } from "@/lib/seat-reservation-lock";
 import { createPublicTicketToken } from "@/lib/ticket-token";
-import { VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
-import { getVivaldiSeatWithOverrides } from "@/lib/vivaldi/seat-map";
-import { vivaldiSeatSaleOverridesForSlot } from "@/lib/vivaldi/ensure-slots";
-import { vivaldiDateForStartsAt } from "@/lib/vivaldi/schedule";
+import { buildConcertSeats, isConcertSlotKind } from "@/lib/concert-seats";
 
 export type ComplimentaryContact = {
   name: string;
@@ -50,12 +47,11 @@ export async function issueVivaldiComplimentarySeat(
   contact: ComplimentaryContact,
 ): Promise<{ orderId: string; seatLabel: string; publicToken: string }> {
   const slot = await prisma.slot.findUnique({ where: { id: slotId } });
-  if (!slot || slot.kind !== VIVALDI_CONCERT_SLOT_KIND) {
+  if (!slot || !isConcertSlotKind(slot.kind)) {
     throw new Error("Сеанс не найден");
   }
 
-  const date = vivaldiDateForStartsAt(slot.startsAt);
-  const seat = getVivaldiSeatWithOverrides(seatKey, date, vivaldiSeatSaleOverridesForSlot(slot));
+  const seat = buildConcertSeats(slot).find((item) => item.key === seatKey);
   if (!seat?.selectable) {
     throw new Error("Это место нельзя выдать");
   }

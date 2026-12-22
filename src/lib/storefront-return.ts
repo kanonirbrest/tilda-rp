@@ -1,4 +1,5 @@
 import { normalizeTimeInput } from "@/lib/exhibition-time";
+import { hallEventByKind } from "@/lib/hall/events";
 import {
   BELYE_NOCHI_18_SLOT_KIND,
   DOM_ROZHDESTVA_SLOT_KIND,
@@ -82,7 +83,7 @@ export function storefrontRetryHref(order: StorefrontOrder): string | null {
     if (!order.date) return null;
     return VIVALDI_PAGE[order.date] ?? null;
   }
-  return null;
+  return hallEventByKind(kind)?.path ?? null;
 }
 
 /** date и time из адреса возврата. Нет параметров — обычное открытие витрины. */

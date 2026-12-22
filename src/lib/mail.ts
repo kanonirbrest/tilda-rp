@@ -2,6 +2,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import nodemailer from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
+import { hallEventByKind } from "./hall/events";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "./slot-kind";
 
 const DEFAULT_RESEND_API_URL = "https://api.resend.com/emails";
@@ -64,7 +65,7 @@ function buildTicketEmail(opts: TicketEmailInput): BuiltTicketEmail {
   if (opts.printReservation) {
     return buildPrintReservationEmail(opts);
   }
-  if (opts.slotKind === DOM_ROZHDESTVA_SLOT_KIND) {
+  if (opts.slotKind === DOM_ROZHDESTVA_SLOT_KIND || hallEventByKind(opts.slotKind)) {
     return buildDomRozhdestvaTicketEmail(opts);
   }
   return buildNeboRekaTicketEmail(opts);
@@ -150,11 +151,19 @@ function buildDomRozhdestvaTicketEmail(opts: TicketEmailInput): BuiltTicketEmail
     "Билеты также прикреплены к этому письму во вложении."
   : "Билет также прикреплён к этому письму во вложении.";
 
-  const subject = multiple ? "Ваши билеты — «Дом Рождества»" : "Ваш билет — «Дом Рождества»";
+  const concert = hallEventByKind(opts.slotKind);
+  const subjectName = concert?.title ?? "Дом Рождества";
+  const subject = `${multiple ? "Ваши билеты" : "Ваш билет"} — «${subjectName}»`;
+  const intro = concert
+    ? `Благодарим, что выбрали концерт "${concert.title}"!`
+    : `Благодарим, что выбрали интерактивное пространство "Дом Рождества" - Фабрика чудес! Вот-вот вы погрузитесь в волшебный мир, где вас ждёт незабываемые приключения!`;
+  const closing = concert
+    ? "Ждем вас на концерте!"
+    : `Ждем вас в "Дом Рождества" — пусть это приключение станет особенным!`;
 
   const text = `Добрый день, на связи Razman Production!
 
-Благодарим, что выбрали интерактивное пространство "Дом Рождества" - Фабрика чудес! Вот-вот вы погрузитесь в волшебный мир, где вас ждёт незабываемые приключения!
+${intro}
 
 ${ticketLead}
 
@@ -170,7 +179,7 @@ ${attachmentLine}
 
 • Присоединяйтесь к Клубу друзей Razman Production в Telegram (${LINK_TELEGRAM_CLUB}): здесь эксклюзивная информация о текущих проектах, анонсы событий и возможные спец.предложения!
 
-Ждем вас в "Дом Рождества" — пусть это приключение станет особенным!
+${closing}
 
 ————————
 С теплом,
@@ -197,7 +206,7 @@ Instagram: @domm.rp (${LINK_INSTAGRAM_DR})
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222;">
 <p>Добрый день, на связи Razman Production!</p>
-<p>Благодарим, что выбрали интерактивное пространство &quot;Дом Рождества&quot; - Фабрика чудес! Вот-вот вы погрузитесь в волшебный мир, где вас ждёт незабываемые приключения!</p>
+<p>${escapeHtml(intro)}</p>
 <p><strong>${escapeHtml(ticketLead)}</strong></p>
 ${downloadLinksHtml}
 <p>${escapeHtml(attachmentLine)}</p>
@@ -206,7 +215,7 @@ ${downloadLinksHtml}
 Возле пространства работает <a href="${LINK_MAP_PARKING}">платная парковка</a> — 3 р/час (заезд под шлагбаум возле бара Louis Prima)</p>
 <p><a href="${LINK_DEI_WAYS}">Узнайте, как до нас добраться</a> — мы выбрали удобные маршруты для вас.</p>
 <p>• Присоединяйтесь к <a href="${LINK_TELEGRAM_CLUB}">Клубу друзей Razman Production в Telegram</a>: здесь эксклюзивная информация о текущих проектах, анонсы событий и возможные спец.предложения!</p>
-<p>Ждем вас в &quot;Дом Рождества&quot; — пусть это приключение станет особенным!</p>
+<p>${escapeHtml(closing)}</p>
 <hr style="border:none;border-top:1px solid #ddd;margin:20px 0;" />
 <p>С теплом,<br />
 Команда Razman Production и служба заботы о клиентах</p>

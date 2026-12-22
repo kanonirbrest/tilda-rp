@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
 import { formatMinorUnits } from "@/lib/money";
 import { getExhibitionTimezone, dateKeyInTz, timeKeyInTz } from "@/lib/exhibition-time";
-import { DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK } from "@/lib/ticket-legal-default";
+import {
+  DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK,
+  SYMPHONY_DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK,
+} from "@/lib/ticket-legal-default";
+import { hallEventByKind } from "@/lib/hall/events";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import type { TicketPdfInput } from "./ticket-html-build";
 
@@ -104,8 +108,15 @@ function formatPrice(isoMinor: number, currency: string): string {
   return sanitizeForPdfText(formatMinorUnits(isoMinor, currency).toUpperCase().replace(/\.00(?=\s)/, ""));
 }
 
-function legalHtml(): string {
-  return DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK.trim()
+function concertTitleHtml(title: string): string {
+  const marker = " в ";
+  const i = title.indexOf(marker);
+  if (i <= 0) return escapeHtml(sanitizeForPdfText(title));
+  return `${escapeHtml(sanitizeForPdfText(title.slice(0, i)))}<br/>${escapeHtml(sanitizeForPdfText(title.slice(i + 1)))}`;
+}
+
+function legalHtml(block: string): string {
+  return block.trim()
     .split(/\n+/)
     .filter(Boolean)
     .map((p, i, arr) => {
@@ -126,17 +137,23 @@ export type DomRozhdestvaTicketFields = {
   price: string;
   orderId: string;
   type: string;
+  entryTime: string;
+  eventTime: string;
 };
 
 /** Строки, которые меняются от билета к билету. Подложка их не содержит. */
 export function domRozhdestvaTicketFields(opts: TicketPdfInput): DomRozhdestvaTicketFields {
   const tz = getExhibitionTimezone();
+  const hall = hallEventByKind(opts.slotKind);
+  const eventTime = sanitizeForPdfText(timeKeyInTz(opts.startsAt, tz));
   return {
     date: formatDateDot(opts.startsAt, tz),
-    time: sanitizeForPdfText(timeKeyInTz(opts.startsAt, tz)),
+    time: eventTime,
     price: formatPrice(opts.amountCents, opts.currency),
     orderId: sanitizeForPdfText(opts.orderId),
     type: sanitizeForPdfText(opts.ticketTierLabel ?? ""),
+    entryTime: sanitizeForPdfText(hall?.entryTime ?? eventTime),
+    eventTime,
   };
 }
 
@@ -160,10 +177,20 @@ export async function buildDomRozhdestvaTicketHtml(
   mode: "full" | "shell" = "full",
 ): Promise<string> {
   const shell = mode === "shell";
+  const hall = hallEventByKind(opts.slotKind);
+  const isConcert = hall != null;
   const fields = shell
-    ? { date: "", time: "", price: "", orderId: "", type: "" }
+    ? { date: "", time: "", price: "", orderId: "", type: "", entryTime: "", eventTime: "" }
     : domRozhdestvaTicketFields(opts);
-  const { date: dateStr, time: timeStr, price: priceStr, orderId, type: typeStr } = fields;
+  const {
+    date: dateStr,
+    time: timeStr,
+    price: priceStr,
+    orderId,
+    type: typeStr,
+    entryTime,
+    eventTime,
+  } = fields;
 
   const qrDataUrl = shell
     ? ""
@@ -177,13 +204,22 @@ export async function buildDomRozhdestvaTicketHtml(
 
   const background = assetDataUrl("background.jpg") ?? assetDataUrl("background.png");
   const logo = assetDataUrl("logo.png");
-  const train = assetDataUrl("train.png");
-  const drum = assetDataUrl("drum.png");
-  const nutcracker = assetDataUrl("nutcracker.png");
+  const train = isConcert ? null : assetDataUrl("train.png");
+  const drum = isConcert ? null : assetDataUrl("drum.png");
+  const nutcracker = isConcert ? null : assetDataUrl("nutcracker.png");
+  const violin = isConcert ? assetDataUrl("violin.png") : null;
   const dei = assetDataUrl("dei-logo.png");
   const razman = assetDataUrl("razman-logo.png");
-  const dividers = assetDataUrl("meta-dividers.svg");
+  const dividers = assetDataUrl(isConcert ? "meta-dividers-symphony.svg" : "meta-dividers.svg");
   const faces = cyGroteskFaces();
+  const legalBlock = isConcert ? SYMPHONY_DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK : DOM_ROZHDESTVA_TICKET_LEGAL_BLOCK;
+  const titleHtml = isConcert
+    ? concertTitleHtml(hall.title)
+    : "Интерактивное пространство<br/>«Дом Рождества»";
+  const ageLabel = isConcert ? sanitizeForPdfText(hall.ageRating ?? "6+") : "0+";
+  const primerExtra = isConcert
+    ? "Симфонический оркестр вход выставку начало мероприятия"
+    : "";
 
   if (!background || !logo) {
     console.warn("[ticket-pdf] Дом Рождества: нет background или logo в assets/tickets/dom-rozhdestva/");
@@ -452,6 +488,93 @@ export async function buildDomRozhdestvaTicketHtml(
       line-height: normal;
       color: rgba(255, 255, 255, 0.6);
     }
+    .sheet--concert .label-date { top: 338px; }
+    .sheet--concert .value-date { top: 381px; }
+    .label-entry {
+      left: 50%;
+      top: 329px;
+      width: 161px;
+      height: 44px;
+      text-align: center;
+      transform: translateX(-50%);
+      line-height: 20px;
+    }
+    .value-entry {
+      left: 50%;
+      top: 381px;
+      text-align: center;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
+    .label-start {
+      left: 610px;
+      top: 331px;
+      width: 196px;
+      height: 42px;
+      text-align: center;
+      transform: translateX(-50%);
+      line-height: 20px;
+    }
+    .value-start {
+      left: 610px;
+      top: 381px;
+      width: 178px;
+      height: 27px;
+      text-align: center;
+      transform: translateX(-50%);
+    }
+    .sheet--concert .meta-dividers {
+      top: 329px;
+      width: 175px;
+      height: 85px;
+    }
+    .sheet--concert .label-venue { top: 482px; }
+    .sheet--concert .venue-block { top: 506px; }
+    .sheet--concert .label-price { top: 572px; }
+    .sheet--concert .value-price {
+      top: 596px;
+      width: 338px;
+      height: 27px;
+    }
+    .sheet--concert .label-order { top: 637px; }
+    .sheet--concert .value-order { top: 666px; }
+    .sheet--concert .legal {
+      top: 742px;
+      height: 255px;
+    }
+    .sheet--concert .legal-p { margin: 0 0 6px; }
+    .sheet--concert .title {
+      text-shadow: 0px 3.621px 11.134px #00000059;
+    }
+    .sheet--concert .qr-frame {
+      top: 491px;
+      z-index: 2;
+    }
+    .violin-wrap {
+      position: absolute;
+      left: 358.87px;
+      top: 422.41px;
+      width: 240.267px;
+      height: 310.182px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .violin-spin {
+      flex: none;
+      width: 228px;
+      height: 301px;
+      transform: rotate(177.63deg) scaleY(-1);
+    }
+    .violin-img {
+      display: block;
+      width: 228px;
+      height: 301px;
+      object-fit: cover;
+      mix-blend-mode: lighten;
+    }
     .drum {
       position: absolute;
       left: 443px;
@@ -489,20 +612,34 @@ export async function buildDomRozhdestvaTicketHtml(
 <body>
   <div class="pdf-font-primer" aria-hidden="true">
     <span class="w400">АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя 0123456789 BYN</span>
-    <span class="w700">Интерактивное пространство Дом Рождества Машерова Взрослый Единый</span>
+    <span class="w700">Интерактивное пространство Дом Рождества Машерова Взрослый Единый ${primerExtra}</span>
   </div>
-  <div class="sheet">
+  <div class="sheet${isConcert ? " sheet--concert" : ""}">
     ${img(background, "bg")}
     ${img(train, "train")}
+    ${
+      violin
+        ? `<div class="violin-wrap"><div class="violin-spin"><img class="violin-img" src="${violin}" alt=""/></div></div>`
+        : ""
+    }
     ${img(logo, "logo")}
     <p class="by-line">BY RAZMAN PRODUCTION</p>
-    <p class="title">Интерактивное пространство<br/>«Дом Рождества»</p>
-    <p class="label label-date">дата</p>
+    <p class="title">${titleHtml}</p>
+    ${
+      isConcert
+        ? `<p class="label label-date">дата</p>
+    <p class="value value-date">${escapeHtml(dateStr)}</p>
+    <p class="label label-entry">вход<br/>на выставку</p>
+    <p class="value value-entry">${escapeHtml(entryTime)}</p>
+    <p class="label label-start">начало<br/>мероприятия</p>
+    <p class="value value-start">${escapeHtml(eventTime)}</p>`
+        : `<p class="label label-date">дата</p>
     <p class="value value-date">${escapeHtml(dateStr)}</p>
     <p class="label label-time">время</p>
     <p class="value value-time">${escapeHtml(timeStr)}</p>
     <p class="label label-type">тип билета</p>
-    <p class="value value-type">${escapeHtml(typeStr)}</p>
+    <p class="value value-type">${escapeHtml(typeStr)}</p>`
+    }
     ${dividers ? `<div class="meta-dividers">${img(dividers, "")}</div>` : ""}
     <p class="label label-venue">место проведения</p>
     <p class="venue-block"><span class="street">Машерова 15/1,</span><span class="hint">вход со двора</span></p>
@@ -510,11 +647,11 @@ export async function buildDomRozhdestvaTicketHtml(
     <p class="value value-price">${escapeHtml(priceStr)}</p>
     <p class="label label-order">номер заказа</p>
     <p class="value value-order">${escapeHtml(orderId)}</p>
-    <div class="legal">${legalHtml()}</div>
+    <div class="legal">${legalHtml(legalBlock)}</div>
     <div class="qr-frame">${qrDataUrl ? `<img src="${qrDataUrl}" alt="" />` : ""}</div>
     ${img(dei, "dei-logo")}
     ${img(razman, "razman-logo")}
-    <p class="age">0+</p>
+    <p class="age">${escapeHtml(ageLabel)}</p>
     ${img(drum, "drum")}
     ${img(nutcracker, "nutcracker")}
   </div>

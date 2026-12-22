@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GardensSchemePanzoom } from "@/components/gardens-scheme-panzoom";
+import { HallSeatMap } from "@/components/hall-seat-map";
 import { VivaldiSeatMap } from "@/components/vivaldi-seat-map";
-import type { VivaldiSeat } from "@/lib/vivaldi/seat-map";
+import type { ConcertSeat } from "@/lib/concert-seat";
 import "../app/sady-snovideniy/sady-snovideniy.css";
 import "../app/koncert-vivaldi/vivaldi.css";
+import "./hall-seat-map.css";
 
 type SeatStaffResponse = {
   title?: string;
-  seats: VivaldiSeat[];
+  seats: ConcertSeat[];
   occupied: string[];
   complimentary: string[];
   overrides?: Record<string, boolean>;
@@ -25,6 +27,8 @@ type VivaldiSeatStaffProps = {
   slotTitle: string;
   onClose: () => void;
   initialMode?: HallMode;
+  /** Схема зала Дома Рождества вместо Вивальди. */
+  hall?: boolean;
 };
 
 async function adminJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -59,17 +63,19 @@ export function VivaldiSeatStaff({
   slotTitle,
   onClose,
   initialMode = "invite",
+  hall = false,
 }: VivaldiSeatStaffProps) {
+  const SeatMap = hall ? HallSeatMap : VivaldiSeatMap;
   const [hallMode, setHallMode] = useState<HallMode>(initialMode);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"email" | "download" | "sale" | null>(null);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [title, setTitle] = useState(slotTitle);
-  const [seats, setSeats] = useState<VivaldiSeat[]>([]);
+  const [seats, setSeats] = useState<ConcertSeat[]>([]);
   const [occupiedKeys, setOccupiedKeys] = useState<string[]>([]);
   const [complimentaryKeys, setComplimentaryKeys] = useState<string[]>([]);
-  const [picked, setPicked] = useState<VivaldiSeat | null>(null);
+  const [picked, setPicked] = useState<ConcertSeat | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -329,7 +335,7 @@ export function VivaldiSeatStaff({
           </p>
           <div className="admin-gardens-seat-sales__map god-map-scroll">
             <GardensSchemePanzoom>
-              <VivaldiSeatMap
+              <SeatMap
                 seats={seats}
                 occupied={occupied}
                 complimentary={complimentary}

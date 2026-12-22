@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { seatsHeldForSlot } from "@/lib/slot-order-line-stats";
 import { prisma } from "@/lib/prisma";
 import { CapacityExceededError } from "@/lib/create-order-checkout";
 import { findOrCreateCustomerByEmail } from "@/lib/customer-upsert";
@@ -83,16 +84,7 @@ export async function registerPrintTicket(input: {
       throw new PrintRegistrationClosedError();
     }
     if (lockedSlot.capacity != null) {
-      const agg = await tx.orderLine.aggregate({
-        where: {
-          order: {
-            slotId: lockedSlot.id,
-            status: { in: ["PENDING", "PAID"] },
-          },
-        },
-        _sum: { quantity: true },
-      });
-      const reserved = (agg._sum.quantity ?? 0) + extraReserved;
+      const reserved = (await seatsHeldForSlot(tx, lockedSlot.id)) + extraReserved;
       if (reserved + 1 > lockedSlot.capacity) {
         throw new CapacityExceededError();
       }

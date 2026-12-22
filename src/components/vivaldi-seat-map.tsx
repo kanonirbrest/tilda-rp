@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
-import type { VivaldiSeat } from "@/lib/vivaldi/seat-map";
+import type { ConcertSeat } from "@/lib/concert-seat";
 
 type VivaldiSeatMapProps = {
-  seats: VivaldiSeat[];
+  seats: ConcertSeat[];
   occupied: Set<string>;
   /** Пригласительные. Покупателю эти места приходят внутри occupied. */
   complimentary?: Set<string>;
@@ -25,7 +25,7 @@ const B_SEAT_COUNT = 25;
 const AC_SEAT_COUNT = 15;
 
 function seatState(
-  seat: VivaldiSeat,
+  seat: ConcertSeat,
   occupied: Set<string>,
   complimentary: Set<string>,
   selected: Set<string>,
@@ -48,7 +48,7 @@ function seatState(
   return "free";
 }
 
-function seatTitle(seat: VivaldiSeat, state: SeatState, mode: SeatMapMode): string {
+function seatTitle(seat: ConcertSeat, state: SeatState, mode: SeatMapMode): string {
   if (state === "unavailable") return `${seat.label} — недоступно`;
   if (state === "bought") return `${seat.label} — куплено`;
   if (state === "complimentary") return `${seat.label} — пригласительный`;
@@ -78,7 +78,7 @@ function SeatButton({
   disabled,
   mode,
 }: {
-  seat: VivaldiSeat;
+  seat: ConcertSeat;
   occupied: Set<string>;
   complimentary: Set<string>;
   selected: Set<string>;
@@ -122,7 +122,7 @@ function HorizontalRow({
   sector,
   row,
 }: {
-  byKey: Map<string, VivaldiSeat>;
+  byKey: Map<string, ConcertSeat>;
   occupied: Set<string>;
   complimentary: Set<string>;
   selected: Set<string>;

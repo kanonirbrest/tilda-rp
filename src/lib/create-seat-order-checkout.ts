@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createPublicTicketToken } from "@/lib/ticket-token";
-import { BEPAID_SHOP_DEFAULT, createBepaidPayment } from "@/lib/bepaid";
+import { bepaidShopForSlotKind, createBepaidPayment } from "@/lib/bepaid";
 import { fulfillPaidOrder } from "@/lib/fulfill-order";
 import { applyPromoAtCheckout } from "@/lib/resolve-order-promo";
 import type { Slot } from "@prisma/client";
@@ -14,12 +14,13 @@ import {
 } from "@/lib/gardens-of-dreams/ensure-slots";
 import { ensureGardensPromos } from "@/lib/gardens-of-dreams/ensure-promo";
 import { GARDENS_OF_DREAMS_SLOT_KIND, VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
-import { ensureVivaldiSlots, vivaldiSeatSaleOverridesForSlot } from "@/lib/vivaldi/ensure-slots";
+import { buildConcertSeats, isConcertSlotKind } from "@/lib/concert-seats";
+import { ensureHallSlots } from "@/lib/hall/ensure-slots";
+import { ensureVivaldiSlots } from "@/lib/vivaldi/ensure-slots";
 import { ensureVivaldiComplimentaryPromo } from "@/lib/vivaldi/ensure-promo";
 import { vivaldiVolumeDiscountCents } from "@/lib/vivaldi/pricing";
 import { vivaldiDateForStartsAt, vivaldiVolumeDiscountApplies } from "@/lib/vivaldi/schedule";
 import { testPayAmountCents } from "@/lib/test-pay-email";
-import { getVivaldiSeatWithOverrides } from "@/lib/vivaldi/seat-map";
 import {
   expireStalePendingOrdersAndReleaseSeats,
 } from "@/lib/expire-pending-orders";
@@ -95,16 +96,15 @@ function resolveSeatsForSlot(
   slot: Slot,
   uniqueKeys: string[],
 ): { key: string; label: string; priceCents: number }[] | null {
-  if (slot.kind === VIVALDI_CONCERT_SLOT_KIND) {
-    const date = vivaldiDateForStartsAt(slot.startsAt);
-    const saleOverrides = vivaldiSeatSaleOverridesForSlot(slot);
-    const seats = uniqueKeys.map((key) => {
-      const seat = getVivaldiSeatWithOverrides(key, date, saleOverrides);
-      if (!seat?.selectable) return null;
-      return { key: seat.key, label: seat.label, priceCents: seat.priceCents };
-    });
-    if (seats.some((s) => s == null)) return null;
-    return seats as { key: string; label: string; priceCents: number }[];
+  if (isConcertSlotKind(slot.kind)) {
+    const byKey = new Map(buildConcertSeats(slot).map((seat) => [seat.key, seat]));
+    const seats = uniqueKeys.map((key) => byKey.get(key));
+    if (seats.some((seat) => !seat?.selectable)) return null;
+    return seats.map((seat) => ({
+      key: seat!.key,
+      label: seat!.label,
+      priceCents: seat!.priceCents,
+    }));
   }
 
   if (slot.kind !== GARDENS_OF_DREAMS_SLOT_KIND) return null;
@@ -138,12 +138,13 @@ export async function createSeatOrderCheckout(
     await ensureGardensSlots();
     await ensureGardensPromos();
     await ensureVivaldiSlots();
+    await ensureHallSlots();
     await ensureVivaldiComplimentaryPromo();
 
     const slot = await prisma.slot.findFirst({
       where: { id: input.slotId, active: true },
     });
-    if (!slot || (slot.kind !== GARDENS_OF_DREAMS_SLOT_KIND && slot.kind !== VIVALDI_CONCERT_SLOT_KIND)) {
+    if (!slot || (slot.kind !== GARDENS_OF_DREAMS_SLOT_KIND && !isConcertSlotKind(slot.kind))) {
       return { ok: false, status: 404, message: "Сеанс не найден" };
     }
 
@@ -232,6 +233,7 @@ export async function createSeatOrderCheckout(
     }
 
     try {
+      const shop = bepaidShopForSlotKind(slot.kind);
       const pay = await createBepaidPayment({
         orderId,
         amountCents: chargedAmountCents,
@@ -240,11 +242,11 @@ export async function createSeatOrderCheckout(
         customerEmail: email.trim(),
         customerName: name,
         publicBaseUrl,
-        shop: BEPAID_SHOP_DEFAULT,
+        shop,
       });
       await prisma.order.update({
         where: { id: orderId },
-        data: { bepaidUid: pay.bepaidUid, bepaidShop: BEPAID_SHOP_DEFAULT },
+        data: { bepaidUid: pay.bepaidUid, bepaidShop: shop },
       });
       return { ok: true, orderId, redirectUrl: pay.redirectUrl };
     } catch (e) {

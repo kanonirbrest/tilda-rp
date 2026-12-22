@@ -6,6 +6,7 @@ import { formatMinorUnits } from "@/lib/money";
 import { DEFAULT_TICKET_LEGAL_BLOCK, GARDENS_TICKET_LEGAL_BLOCK } from "@/lib/ticket-legal-default";
 import { getExhibitionTimezone, formatWallDateLongRu, timeKeyInTz, dateKeyInTz } from "@/lib/exhibition-time";
 import { formatGardensTicketTimeLines } from "@/lib/gardens-of-dreams/schedule";
+import { hallEventByKind } from "@/lib/hall/events";
 import { parseEventSessionTimeRangeFromTitle } from "@/lib/event-session-title";
 import {
   BELYE_NOCHI_18_SLOT_KIND,
@@ -238,10 +239,11 @@ function qrRasterWidthPx(): number {
 }
 
 export async function buildTicketHtml(opts: TicketPdfInput): Promise<string> {
-  if (opts.slotKind === DOM_ROZHDESTVA_SLOT_KIND) {
+  if (opts.slotKind === DOM_ROZHDESTVA_SLOT_KIND || hallEventByKind(opts.slotKind)) {
     return buildDomRozhdestvaTicketHtml(opts);
   }
   const isGardens = opts.slotKind === GARDENS_OF_DREAMS_SLOT_KIND;
+  /** Концерт «Времена года»: отдельная вёрстка. Зал Дома Рождества идёт шаблоном DR. */
   const isVivaldi = opts.slotKind === VIVALDI_CONCERT_SLOT_KIND;
   const qrPx = qrRasterWidthPx();
   const qrDataUrl = await QRCode.toDataURL(opts.qrUrl, {

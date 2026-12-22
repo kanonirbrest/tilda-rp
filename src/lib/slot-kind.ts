@@ -1,3 +1,5 @@
+import { HALL_EVENTS } from "@/lib/hall/events";
+
 const SLOT_KIND_RE = /^[A-Z0-9_-]{1,64}$/;
 
 export const NEBO_REKA_SLOT_KIND = "NEBO_REKA";
@@ -13,7 +15,8 @@ export const SLOT_KIND_OPTIONS = [
   GARDENS_OF_DREAMS_SLOT_KIND,
   VIVALDI_CONCERT_SLOT_KIND,
   DOM_ROZHDESTVA_SLOT_KIND,
-] as const;
+  ...HALL_EVENTS.map((event) => event.kind),
+];
 const SLOT_KIND_SET = new Set<string>(SLOT_KIND_OPTIONS);
 
 /** Сеансы с диапазоном времени в title и двухстрочной датой на PDF. */

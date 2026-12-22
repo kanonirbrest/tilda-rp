@@ -2,6 +2,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GardensSeatSalesEditor } from "@/components/gardens-seat-sales-editor";
+import { HALL_EVENTS, hallEventByKind } from "@/lib/hall/events";
+import { isConcertSlotKind } from "@/lib/concert-seats";
 import { VivaldiSeatStaff } from "@/components/vivaldi-seat-staff";
 import { DomRozhdestvaInvite } from "@/components/dom-rozhdestva-invite";
 import { PrintTicketsAdmin } from "@/components/print-tickets-admin";
@@ -295,6 +297,7 @@ const ADMIN_TICKET_STOREFRONTS = [
   { href: "/dom-rozhdestva", label: "Дом Рождества 2026" },
   { href: "/koncert-vivaldi", label: "Вивальди (13 окт)" },
   { href: "/koncert-vivaldi/26-10", label: "Вивальди (26 окт)" },
+  ...HALL_EVENTS.map((event) => ({ href: event.path, label: event.title })),
   { href: "/buy-tickets-summer", label: "Лето (Tilda)" },
   { href: "/buy-tickets-smr", label: "Лето v2" },
   { href: "/sady-snovideniy", label: "Сады сновидений (6 июл)" },
@@ -324,7 +327,7 @@ function slotSalesChannelLabel(kind: string): string {
   if (kind === GARDENS_OF_DREAMS_SLOT_KIND) return "Сады сновидений";
   if (kind === VIVALDI_CONCERT_SLOT_KIND) return "Времена года. Антонио Вивальди";
   if (kind === DOM_ROZHDESTVA_SLOT_KIND) return "Дом Рождества";
-  return kind;
+  return hallEventByKind(kind)?.title ?? kind;
 }
 
 type AdminModal =
@@ -1344,13 +1347,17 @@ export default function AdminDashboard() {
     setModal({ type: "gardens-seat-sales", slot });
   }
 
-  async function openVivaldiHall(dateKey: string, mode: "invite" | "sale") {
+  async function openVivaldiHall(
+    dateKey: string,
+    mode: "invite" | "sale",
+    kind: string = VIVALDI_CONCERT_SLOT_KIND,
+  ) {
     const slots = await slotsReady();
     if (!slots) return;
-    const slot = findAdminSlot(slots, VIVALDI_CONCERT_SLOT_KIND, dateKey);
+    const slot = findAdminSlot(slots, kind, dateKey);
     if (!slot) {
       setErrMsg(
-        `Сеанс «Времена года» на ${formatDateKeyShort(dateKey)} не найден. Нажмите «Обновить» в сеансах.`,
+        `Сеанс «${slotSalesChannelLabel(kind)}» на ${formatDateKeyShort(dateKey)} не найден. Нажмите «Обновить» в сеансах.`,
       );
       return;
     }
@@ -2728,6 +2735,24 @@ export default function AdminDashboard() {
               <button type="button" className="btn btn-secondary" onClick={() => openVivaldiHall("2026-10-26", "invite")}>
                 Пригласительные · 26 окт
               </button>
+              {HALL_EVENTS.map((event) => (
+                <Fragment key={event.kind}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => openVivaldiHall(event.date, "sale", event.kind)}
+                  >
+                    Открыть места · {event.title}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => openVivaldiHall(event.date, "invite", event.kind)}
+                  >
+                    Пригласительные · {event.title}
+                  </button>
+                </Fragment>
+              ))}
               <a
                 href="/dom-rozhdestva"
                 className="btn btn-secondary"
@@ -4073,7 +4098,7 @@ export default function AdminDashboard() {
                 className="admin-modal-form"
                 onSubmit={(e) => void saveSlotFromForm(e, s.id)}
               >
-                {s.kind === VIVALDI_CONCERT_SLOT_KIND ? (
+                {isConcertSlotKind(s.kind) ? (
                   <div className="admin-field admin-field--full">
                     <button
                       type="button"
@@ -4282,13 +4307,14 @@ export default function AdminDashboard() {
       {modal.type === "vivaldi-seats" ? (
         <AdminModalFrame
           size="wide"
-          title="Времена года — схема зала"
+          title={`${slotSalesChannelLabel(modal.slot.kind)} — схема зала`}
           onClose={() => setModal({ type: "none" })}
         >
           <VivaldiSeatStaff
             slotId={modal.slot.id}
             slotTitle={modal.slot.title}
             initialMode={modal.mode}
+            hall={hallEventByKind(modal.slot.kind) != null}
             onClose={() => setModal({ type: "none" })}
           />
         </AdminModalFrame>

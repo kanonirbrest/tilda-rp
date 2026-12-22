@@ -2,18 +2,12 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { adminCorsHeaders, jsonWithCors, requireAdmin } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
-import { VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
+import { buildConcertSeats, isConcertSlotKind } from "@/lib/concert-seats";
 import { findVivaldiOccupiedSeatKeys, vivaldiSeatSaleOverridesForSlot } from "@/lib/vivaldi/ensure-slots";
-import {
-  buildVivaldiSeatMapWithOverrides,
-  countVivaldiSelectableSeatsWithOverrides,
-  getVivaldiSeat,
-} from "@/lib/vivaldi/seat-map";
 import {
   isValidVivaldiSeatKey,
   type VivaldiSeatSaleOverrides,
 } from "@/lib/vivaldi/seat-sale-overrides";
-import { vivaldiDateForStartsAt } from "@/lib/vivaldi/schedule";
 
 export async function OPTIONS(req: Request) {
   return new Response(null, { status: 204, headers: adminCorsHeaders(req) });
@@ -56,12 +50,12 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
 
   const slot = await prisma.slot.findUnique({ where: { id } });
-  if (!slot || slot.kind !== VIVALDI_CONCERT_SLOT_KIND) {
+  if (!slot || !isConcertSlotKind(slot.kind)) {
     return jsonWithCors(req, { error: "NOT_FOUND", message: "Сеанс не найден" }, { status: 404 });
   }
 
-  const date = vivaldiDateForStartsAt(slot.startsAt);
   let overrides = vivaldiSeatSaleOverridesForSlot(slot);
+  const baseSeats = new Map(buildConcertSeats(slot, {}).map((seat) => [seat.key, seat]));
   const occupied = new Set(await findVivaldiOccupiedSeatKeys(slot.id));
 
   for (const toggle of body.toggles) {
@@ -69,7 +63,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (!isValidVivaldiSeatKey(key)) {
       return jsonWithCors(req, { error: "BAD_SEAT_KEY", message: `Некорректное место: ${key}` }, { status: 400 });
     }
-    const base = getVivaldiSeat(key, date);
+    const base = baseSeats.get(key);
     if (!base) {
       return jsonWithCors(req, { error: "UNKNOWN_SEAT", message: `Места нет на схеме: ${key}` }, { status: 400 });
     }
@@ -81,11 +75,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       );
     }
     const draft = nextOverrides(base.selectable, overrides, key, toggle.onSale);
-    const opened = buildVivaldiSeatMapWithOverrides(date, draft).find((seat) => seat.key === key);
+    const opened = buildConcertSeats(slot, draft).find((seat) => seat.key === key);
     if (toggle.onSale && !opened?.selectable) {
       return jsonWithCors(
         req,
-        { error: "NO_PRICE", message: `${base.label} нельзя открыть: у места нет цены` },
+        { error: "NO_PRICE", message: base.availability === "ticketpro" && base.priceCents === 0
+            ? `${base.label} продаёт Тикетпро — открыть нельзя`
+            : `${base.label} нельзя открыть: у места нет цены` },
         { status: 400 },
       );
     }
@@ -97,7 +93,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     data: {
       seatSaleOverrides:
         Object.keys(overrides).length === 0 ? Prisma.DbNull : (overrides as Prisma.InputJsonValue),
-      capacity: countVivaldiSelectableSeatsWithOverrides(date, overrides),
+      capacity: buildConcertSeats(slot, overrides).filter((seat) => seat.selectable).length,
     },
   });
 
@@ -110,16 +106,15 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
   const { id } = await ctx.params;
   const slot = await prisma.slot.findUnique({ where: { id } });
-  if (!slot || slot.kind !== VIVALDI_CONCERT_SLOT_KIND) {
+  if (!slot || !isConcertSlotKind(slot.kind)) {
     return jsonWithCors(req, { error: "NOT_FOUND", message: "Сеанс не найден" }, { status: 404 });
   }
 
-  const date = vivaldiDateForStartsAt(slot.startsAt);
   await prisma.slot.update({
     where: { id },
     data: {
       seatSaleOverrides: Prisma.DbNull,
-      capacity: countVivaldiSelectableSeatsWithOverrides(date, null),
+      capacity: buildConcertSeats(slot, {}).filter((seat) => seat.selectable).length,
     },
   });
 

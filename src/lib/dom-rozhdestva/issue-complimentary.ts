@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { seatsHeldForSlot } from "@/lib/slot-order-line-stats";
 import { prisma } from "@/lib/prisma";
 import { fulfillPaidOrder } from "@/lib/fulfill-order";
 import { createPublicTicketToken } from "@/lib/ticket-token";
@@ -48,16 +49,7 @@ export async function issueDomRozhdestvaInvite(
     const locked = await tx.slot.findUniqueOrThrow({ where: { id: slot.id } });
 
     if (locked.capacity != null) {
-      const agg = await tx.orderLine.aggregate({
-        where: {
-          order: {
-            slotId: slot.id,
-            status: { in: ["PENDING", "PAID"] },
-          },
-        },
-        _sum: { quantity: true },
-      });
-      const reserved = (agg._sum.quantity ?? 0) + extraReserved;
+      const reserved = (await seatsHeldForSlot(tx, slot.id)) + extraReserved;
       if (reserved + 1 > locked.capacity) {
         throw new DomInviteCapacityError();
       }

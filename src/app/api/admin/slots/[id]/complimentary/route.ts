@@ -2,28 +2,25 @@ import { z } from "zod";
 import { adminCorsHeaders, jsonWithCors, requireAdmin } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { SeatUnavailableError } from "@/lib/seat-checkout-errors";
-import { VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
+import { buildConcertSeats, isConcertSlotKind } from "@/lib/concert-seats";
 import { findVivaldiOccupiedSeatKeys, vivaldiSeatSaleOverridesForSlot } from "@/lib/vivaldi/ensure-slots";
 import {
   findVivaldiComplimentarySeatKeys,
   issueVivaldiComplimentarySeat,
 } from "@/lib/vivaldi/issue-complimentary";
-import { buildVivaldiSeatMapWithOverrides } from "@/lib/vivaldi/seat-map";
-import { vivaldiDateForStartsAt } from "@/lib/vivaldi/schedule";
 
 export async function OPTIONS(req: Request) {
   return new Response(null, { status: 204, headers: adminCorsHeaders(req) });
 }
 
-async function loadMap(slot: { id: string; startsAt: Date; seatSaleOverrides: import("@prisma/client").Prisma.JsonValue | null }) {
-  const date = vivaldiDateForStartsAt(slot.startsAt);
+async function loadMap(slot: { id: string; kind: string; startsAt: Date; seatSaleOverrides: import("@prisma/client").Prisma.JsonValue | null }) {
   const overrides = vivaldiSeatSaleOverridesForSlot(slot);
   const [occupied, complimentary] = await Promise.all([
     findVivaldiOccupiedSeatKeys(slot.id),
     findVivaldiComplimentarySeatKeys(slot.id),
   ]);
   return {
-    seats: buildVivaldiSeatMapWithOverrides(date, overrides),
+    seats: buildConcertSeats(slot, overrides),
     occupied,
     complimentary,
     overrides,
@@ -39,10 +36,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!slot) {
     return jsonWithCors(req, { error: "NOT_FOUND", message: "Сеанс не найден" }, { status: 404 });
   }
-  if (slot.kind !== VIVALDI_CONCERT_SLOT_KIND) {
+  if (!isConcertSlotKind(slot.kind)) {
     return jsonWithCors(
       req,
-      { error: "WRONG_SLOT_KIND", message: "Пригласительные только для «Времена года»" },
+      { error: "WRONG_SLOT_KIND", message: "Пригласительные по местам — только для концертов" },
       { status: 400 },
     );
   }
@@ -65,7 +62,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   const { id } = await ctx.params;
   const slot = await prisma.slot.findUnique({ where: { id } });
-  if (!slot || slot.kind !== VIVALDI_CONCERT_SLOT_KIND) {
+  if (!slot || !isConcertSlotKind(slot.kind)) {
     return jsonWithCors(req, { error: "NOT_FOUND", message: "Сеанс не найден" }, { status: 404 });
   }
 

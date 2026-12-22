@@ -21,6 +21,7 @@ import {
 } from "@/lib/dom-rozhdestva/schedule";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import { extraOccupancyForSlot } from "@/lib/slot-external-occupancy";
+import { seatsHeldForSlot } from "@/lib/slot-order-line-stats";
 import { testPayAmountCents } from "@/lib/test-pay-email";
 import {
   ensureDomRozhdestvaBuiltInPromo,
@@ -122,16 +123,7 @@ export async function createOrderCheckout(
 
       const locked = await tx.slot.findUniqueOrThrow({ where: { id: slot.id } });
       if (locked.capacity != null) {
-        const agg = await tx.orderLine.aggregate({
-          where: {
-            order: {
-              slotId: slot.id,
-              status: { in: ["PENDING", "PAID"] },
-            },
-          },
-          _sum: { quantity: true },
-        });
-        const reserved = (agg._sum.quantity ?? 0) + extraReserved;
+        const reserved = (await seatsHeldForSlot(tx, slot.id)) + extraReserved;
         if (reserved + admissions > locked.capacity) {
           throw new CapacityExceededError();
         }

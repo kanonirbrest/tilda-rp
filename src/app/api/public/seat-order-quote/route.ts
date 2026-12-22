@@ -8,11 +8,12 @@ import { resolvePromoForQuote } from "@/lib/resolve-order-promo";
 import { expireStalePendingOrdersAndReleaseSeats } from "@/lib/expire-pending-orders";
 import { prisma } from "@/lib/prisma";
 import { GARDENS_OF_DREAMS_SLOT_KIND, VIVALDI_CONCERT_SLOT_KIND } from "@/lib/slot-kind";
-import { ensureVivaldiSlots, vivaldiSeatSaleOverridesForSlot } from "@/lib/vivaldi/ensure-slots";
+import { buildConcertSeats, isConcertSlotKind } from "@/lib/concert-seats";
+import { ensureHallSlots } from "@/lib/hall/ensure-slots";
+import { ensureVivaldiSlots } from "@/lib/vivaldi/ensure-slots";
 import { ensureVivaldiComplimentaryPromo } from "@/lib/vivaldi/ensure-promo";
 import { vivaldiVolumeDiscountCents, vivaldiVolumeDiscountHint } from "@/lib/vivaldi/pricing";
 import { vivaldiDateForStartsAt, vivaldiVolumeDiscountApplies } from "@/lib/vivaldi/schedule";
-import { getVivaldiSeatWithOverrides } from "@/lib/vivaldi/seat-map";
 
 function formatTotal(cents: number, currency: string): string {
   const amount = cents / 100;
@@ -60,13 +61,14 @@ export async function GET(req: Request) {
     await ensureGardensSlots();
     await ensureGardensPromos();
     await ensureVivaldiSlots();
+    await ensureHallSlots();
     await ensureVivaldiComplimentaryPromo();
     await expireStalePendingOrdersAndReleaseSeats();
 
     const slot = await prisma.slot.findFirst({
       where: { id: slotId, active: true },
     });
-    if (!slot || (slot.kind !== GARDENS_OF_DREAMS_SLOT_KIND && slot.kind !== VIVALDI_CONCERT_SLOT_KIND)) {
+    if (!slot || (slot.kind !== GARDENS_OF_DREAMS_SLOT_KIND && !isConcertSlotKind(slot.kind))) {
       return jsonPublicReadResponse(req, { error: "SLOT_NOT_FOUND", hint: "Сеанс не найден" }, 404);
     }
 
@@ -75,10 +77,12 @@ export async function GET(req: Request) {
     const priceOverrides =
       slot.kind === GARDENS_OF_DREAMS_SLOT_KIND ? gardensSeatPriceOverridesForSlot(slot) : null;
     const vivaldiDate = slot.kind === VIVALDI_CONCERT_SLOT_KIND ? vivaldiDateForStartsAt(slot.startsAt) : "";
-    const vivaldiOverrides = slot.kind === VIVALDI_CONCERT_SLOT_KIND ? vivaldiSeatSaleOverridesForSlot(slot) : null;
+    const concertSeats = isConcertSlotKind(slot.kind) ?
+      new Map(buildConcertSeats(slot).map((seat) => [seat.key, seat]))
+    : null;
     const seats = seatKeys.map((key) =>
-      slot.kind === VIVALDI_CONCERT_SLOT_KIND
-        ? getVivaldiSeatWithOverrides(key, vivaldiDate, vivaldiOverrides)
+      concertSeats
+        ? concertSeats.get(key)
         : getGardensSeatWithOverrides(key, variant ?? "default", overrides, priceOverrides),
     );
     if (seats.some((s) => !s?.selectable)) {
