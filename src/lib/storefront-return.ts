@@ -60,6 +60,19 @@ export function paymentRetryFromLocation(): boolean {
   return new URLSearchParams(window.location.search).get("retry") === "1";
 }
 
+/** Каноническая страница витрины без даты и количества — для админки и ссылок. */
+export function storefrontPageHref(kind: string | null | undefined): string | null {
+  if (!kind) return null;
+  if (kind === NEBO_REKA_SLOT_KIND) return "/buy-tickets-smr";
+  if (kind === DOM_ROZHDESTVA_SLOT_KIND) return "/dom-rozhdestva";
+  if (kind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) return GATSBY_EVENT.path;
+  if (kind === NIGHT_OF_MUSEUMS_SLOT_KIND) return "/nightofmuseums";
+  if (kind === BELYE_NOCHI_18_SLOT_KIND) return "/belye-nochi-18";
+  if (kind === GARDENS_OF_DREAMS_SLOT_KIND) return "/sady-snovideniy";
+  if (kind === VIVALDI_CONCERT_SLOT_KIND) return "/koncert-vivaldi";
+  return hallEventByKind(kind)?.path ?? null;
+}
+
 /** Куда вернуть покупателя после неудачной оплаты — на витрину этого заказа. */
 export function storefrontRetryHref(order: StorefrontOrder): string | null {
   const kind = order.slotKind;
@@ -73,7 +86,10 @@ export function storefrontRetryHref(order: StorefrontOrder): string | null {
     return withCounts("/dom-rozhdestva", order, { date: order.date, time: order.time });
   }
   if (kind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) {
-    return withCounts(GATSBY_EVENT.path, order);
+    return withCounts(GATSBY_EVENT.path, order, {
+      date: order.date ?? GATSBY_EVENT.date,
+      time: order.time ?? GATSBY_EVENT.time,
+    });
   }
   if (kind === NIGHT_OF_MUSEUMS_SLOT_KIND || kind === BELYE_NOCHI_18_SLOT_KIND) {
     if (!order.date || !order.time) return null;

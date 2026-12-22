@@ -1,0 +1,18 @@
+/* Бордовый фон витрины «Ночь в стиле Гэтсби». */
+html:has(.nom-page--gatsby),
+body:has(.nom-page--gatsby),
+.nom-tilda-root:has(.nom-page--gatsby) {
+  background-color: #2b0811;
+}
+
+.nom-page--gatsby .nom-page__bg {
+  background-color: #2b0811;
+  background-image: radial-gradient(ellipse 120% 80% at 50% 0%, #5c1626 0%, #2b0811 60%);
+}
+
+/* Формы Тильды заливают поле белым, а текст в нём белый. */
+.nom-page--gatsby #nom-checkout-form.t-form .sv2-promo-input {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  color: #fff !important;
+}

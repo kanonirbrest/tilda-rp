@@ -6,6 +6,7 @@ import { PhoneCountryField } from "@/components/phone-country-field";
 import { PolicyConsentField } from "@/components/policy-consent-field";
 import { isPhoneComplete, toE164Phone } from "@/lib/phone-countries";
 import { DEI_POLICY_CONSENT_ERROR } from "@/lib/policy-consent";
+import { normalizePromoCode } from "@/lib/promo-code";
 import {
   GATSBY_DRESS_CODE_HINT,
   GATSBY_EVENT,
@@ -36,6 +37,14 @@ type QuoteResponse = {
   formattedTotal?: string;
   totalCents?: number;
   currency?: string;
+  promo?: {
+    applied?: boolean;
+    hint?: string;
+    error?: string;
+    discountCents?: number;
+    amountCents?: number;
+    formattedAmount?: string;
+  };
   error?: string;
   hint?: string;
 };
@@ -86,6 +95,10 @@ export default function GatsbyNightPage() {
   const [quoteTotalCents, setQuoteTotalCents] = useState<number | null>(null);
   const [quotePending, setQuotePending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoForQuote, setPromoForQuote] = useState("");
+  const [promoConfirmed, setPromoConfirmed] = useState("");
+  const [promoHint, setPromoHint] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phoneLocal, setPhoneLocal] = useState("");
@@ -172,10 +185,13 @@ export default function GatsbyNightPage() {
       return;
     }
     setQuotePending(true);
+    const promoQ = promoForQuote.trim();
+    const promoSuffix = promoQ ? `&promoCode=${encodeURIComponent(promoQ)}` : "";
     const url =
       `/api/public/order-quote?kind=${encodeURIComponent(GATSBY_EVENT.kind)}` +
       `&date=${encodeURIComponent(date)}&time=${encodeURIComponent(time)}` +
-      `&adult=${standardQty}&child=0&concession=${dressCodeQty}`;
+      `&adult=${standardQty}&child=0&concession=${dressCodeQty}` +
+      promoSuffix;
     fetch(url)
       .then(async (r) => ({ ok: r.ok, body: (await r.json()) as QuoteResponse }))
       .then(({ ok, body }) => {
@@ -184,10 +200,27 @@ export default function GatsbyNightPage() {
         if (!ok || typeof body.formattedTotal !== "string" || typeof body.totalCents !== "number") {
           setQuoteTotalLabel(body.hint || body.error || "Не удалось посчитать сумму");
           setQuoteTotalCents(null);
+          if (body.promo?.hint) setPromoHint(body.promo.hint);
           return;
         }
         setQuoteTotalLabel(body.formattedTotal);
         setQuoteTotalCents(body.totalCents);
+        if (body.promo?.applied === false && promoQ) {
+          setPromoHint(body.promo.hint || "Промокод не применён");
+          setPromoForQuote("");
+          setPromoConfirmed("");
+        } else if (body.promo?.applied === true) {
+          setPromoHint(body.promo.hint || "Промокод применён");
+          setPromoConfirmed(promoQ);
+          if (typeof body.promo.amountCents === "number") {
+            setQuoteTotalCents(body.promo.amountCents);
+            if (typeof body.promo.formattedAmount === "string") {
+              setQuoteTotalLabel(body.promo.formattedAmount);
+            }
+          }
+        } else if (!promoQ) {
+          setPromoConfirmed("");
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -199,7 +232,38 @@ export default function GatsbyNightPage() {
     return () => {
       cancelled = true;
     };
-  }, [date, time, standardQty, dressCodeQty, totalQty]);
+  }, [date, time, standardQty, dressCodeQty, totalQty, promoForQuote]);
+
+  const promoCheckoutBlocked =
+    quotePending ||
+    (Boolean(promoForQuote.trim()) &&
+      normalizePromoCode(promoForQuote) !== normalizePromoCode(promoConfirmed));
+
+  function applyPromo() {
+    const code = promoInput.trim();
+    if (totalQty > 0) setQuotePending(true);
+    if (!code) {
+      setPromoForQuote("");
+      setPromoConfirmed("");
+      setPromoHint("");
+      return;
+    }
+    setPromoForQuote(code);
+    setPromoConfirmed("");
+    setPromoHint("");
+  }
+
+  function onPromoInputChange(value: string) {
+    setPromoInput(value);
+    const forQuote = promoForQuote.trim();
+    if (!forQuote) return;
+    if (normalizePromoCode(value) !== normalizePromoCode(forQuote)) {
+      if (totalQty > 0) setQuotePending(true);
+      setPromoForQuote("");
+      setPromoConfirmed("");
+      setPromoHint("");
+    }
+  }
 
   const summaryLine = useMemo(() => {
     if (totalQty < 1) return null;
@@ -238,6 +302,10 @@ export default function GatsbyNightPage() {
       setFormError("Выберите хотя бы один билет.");
       return;
     }
+    if (promoCheckoutBlocked) {
+      setFormError("Дождитесь пересчёта суммы с промокодом.");
+      return;
+    }
     if (!policyConsent) {
       setFormError(DEI_POLICY_CONSENT_ERROR);
       return;
@@ -262,6 +330,7 @@ export default function GatsbyNightPage() {
           name: name.trim(),
           email: email.trim(),
           phone: toE164Phone(phoneCountryIso, phoneLocal),
+          ...(promoConfirmed ? { promoCode: promoConfirmed } : {}),
         }),
       });
       const body = (await r.json()) as { redirectUrl?: string; hint?: string; error?: string };
@@ -278,7 +347,7 @@ export default function GatsbyNightPage() {
   }
 
   return (
-    <main className="nom-page">
+    <main className="nom-page nom-page--gatsby">
       <div className="nom-page__bg" aria-hidden />
 
       <div className="nom-shell">
@@ -366,6 +435,31 @@ export default function GatsbyNightPage() {
                 </div>
               </section>
 
+              <section className="nom-block" aria-label="Промокод">
+                <p className="nom-block-label">Промокод</p>
+                <div className="sv2-promo-row">
+                  <input
+                    type="text"
+                    className="sv2-promo-input"
+                    placeholder="Промокод"
+                    maxLength={64}
+                    autoComplete="off"
+                    value={promoInput}
+                    onChange={(e) => onPromoInputChange(e.target.value)}
+                    disabled={busy}
+                  />
+                  <button
+                    type="button"
+                    className="sv2-promo-apply"
+                    disabled={busy || !promoInput.trim() || totalQty < 1}
+                    onClick={applyPromo}
+                  >
+                    Применить
+                  </button>
+                </div>
+                {promoHint ? <p className="sv2-promo-hint">{promoHint}</p> : null}
+              </section>
+
               {summaryLine ? (
                 <p className="nom-summary" aria-busy={quotePending}>
                   <strong>{summaryLine}</strong>
@@ -438,7 +532,7 @@ export default function GatsbyNightPage() {
 
               <button
                 type="submit"
-                disabled={busy || !policyConsent || totalQty < 1}
+                disabled={busy || !policyConsent || totalQty < 1 || promoCheckoutBlocked}
                 className="t-submit nom-submit"
               >
                 {busy ? "Оформляем…" : "Перейти к оплате"}

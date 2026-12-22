@@ -1,0 +1,5 @@
+/* Бордовый фон витрины «Симфонический оркестр в Доме Рождества». */
+.god-root--burgundy {
+  --god-bg: #2b0811;
+  background: radial-gradient(ellipse 120% 80% at 50% 0%, #5c1626 0%, #2b0811 60%);
+}

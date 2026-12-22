@@ -253,6 +253,9 @@ export async function querySalesStats(params: {
   const drCatalog =
     slotKind === DOM_ROZHDESTVA_SLOT_KIND ||
     (slots.length > 0 && slots.every((slot) => slot.kind === DOM_ROZHDESTVA_SLOT_KIND));
+  const gatsbyCatalog =
+    isGatsbySlotKind(slotKind) ||
+    (slots.length > 0 && slots.every((slot) => isGatsbySlotKind(slot.kind)));
 
   for (const t of tickets) {
     if (!t.order) continue;
@@ -323,7 +326,7 @@ export async function querySalesStats(params: {
 
   const tierRowDefs = drCatalog
     ? DOM_ROZHDESTVA_SALES_CATALOG
-    : isGatsbySlotKind(slotKind)
+    : gatsbyCatalog
       ? GATSBY_TIER_ROWS
       : TIER_ROWS.map((row) => ({ key: row.key, label: row.label }));
   const rows: SalesReportRow[] = tierRowDefs.map((r) => {

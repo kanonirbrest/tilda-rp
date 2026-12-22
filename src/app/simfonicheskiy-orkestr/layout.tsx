@@ -2,6 +2,7 @@ import { Inter } from "next/font/google";
 import "../sady-snovideniy/sady-snovideniy.css";
 import "../koncert-vivaldi/vivaldi.css";
 import "../../components/hall-seat-map.css";
+import "./symphony.css";
 
 const inter = Inter({
   subsets: ["latin", "cyrillic"],
@@ -15,5 +16,5 @@ export default function SymphonyLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return <div className={`${inter.variable} ${inter.className} god-root`}>{children}</div>;
+  return <div className={`${inter.variable} ${inter.className} god-root god-root--burgundy`}>{children}</div>;
 }

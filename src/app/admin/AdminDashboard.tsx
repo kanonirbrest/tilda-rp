@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GardensSeatSalesEditor } from "@/components/gardens-seat-sales-editor";
 import { GATSBY_EVENT, gatsbyTierLabel, isGatsbySlotKind } from "@/lib/gatsby/event";
 import { HALL_EVENTS, hallEventByKind } from "@/lib/hall/events";
@@ -31,6 +31,7 @@ import {
 } from "@/lib/exhibition-time";
 import { formatDisplayDateTime } from "@/lib/format-display-datetime";
 import { tierTicketSingularRu } from "@/lib/slot-pricing";
+import { storefrontPageHref } from "@/lib/storefront-return";
 import type { TicketTier } from "@prisma/client";
 
 type SlotRow = {
@@ -268,12 +269,22 @@ function salesPromoCodeTitle(label: string): string {
 }
 
 /** Ответ API без report: показываем продажи по типам, остальные столбцы неизвестны. */
-function salesReportFromSold(sold: TierSoldCounts): SalesReport {
+function salesReportFromSold(sold: TierSoldCounts, kind?: string | null): SalesReport {
+  const gatsby = isGatsbySlotKind(kind);
   const rows: SalesReportRow[] = [
-    { key: "tier:ADULT", label: "Взрослый", sold: sold.adult },
-    { key: "tier:CHILD", label: "Детский", sold: sold.child },
-    { key: "tier:CONCESSION", label: "Льготный", sold: sold.concession },
-    ...((sold.group ?? 0) > 0 ? [{ key: "dr:group", label: "Групповой", sold: sold.group ?? 0 }] : []),
+    ...(gatsby ?
+      [
+        { key: "tier:CONCESSION", label: "Dress-code Гэтсби", sold: sold.concession },
+        { key: "tier:ADULT", label: "Стандарт", sold: sold.adult },
+      ]
+    : [
+        { key: "tier:ADULT", label: "Взрослый", sold: sold.adult },
+        { key: "tier:CHILD", label: "Детский", sold: sold.child },
+        { key: "tier:CONCESSION", label: "Льготный", sold: sold.concession },
+      ]),
+    ...(!gatsby && (sold.group ?? 0) > 0 ?
+      [{ key: "dr:group", label: "Групповой", sold: sold.group ?? 0 }]
+    : []),
     ...(sold.unknown > 0 ? [{ key: "tier:UNKNOWN", label: "Без типа", sold: sold.unknown }] : []),
   ].map((r) => ({ ...r, kind: "tier" as const, quota: null, reserved: null, refunded: null }));
 
@@ -332,6 +343,24 @@ function slotSalesChannelLabel(kind: string): string {
   if (kind === DOM_ROZHDESTVA_SLOT_KIND) return "Дом Рождества";
   if (kind === GATSBY_DOM_ROZHDESTVA_SLOT_KIND) return "Ночь в стиле Гэтсби";
   return hallEventByKind(kind)?.title ?? kind;
+}
+
+function StorefrontPageLink({
+  kind,
+  className = "btn btn-secondary",
+  children,
+}: {
+  kind: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const href = storefrontPageHref(kind);
+  if (!href) return null;
+  return (
+    <a href={href} className={className} target="_blank" rel="noopener noreferrer">
+      {children ?? slotSalesChannelLabel(kind)}
+    </a>
+  );
 }
 
 type AdminModal =
@@ -1217,6 +1246,17 @@ function OrderModalBody({
         <div className="admin-detail__block">
           <div>{o.slot.title}</div>
           <div className="mono">{formatDisplayDateTime(o.slot.startsAt)}</div>
+          <div>
+            {slotSalesChannelLabel(o.slot.kind)}
+            {storefrontPageHref(o.slot.kind) ?
+              <>
+                {" · "}
+                <a href={storefrontPageHref(o.slot.kind)!} target="_blank" rel="noreferrer">
+                  витрина
+                </a>
+              </>
+            : null}
+          </div>
           <div className="mono admin-muted-text">slotId: {o.slot.id}</div>
         </div>
       </div>
@@ -1474,12 +1514,21 @@ export default function AdminDashboard() {
     }
   }, [statsQueryRange, statsKindFilter, statsSlotId, statsVisitFilter]);
 
+  const statsViewKind = useMemo(() => {
+    if (statsSlotId && slotsData) {
+      const slot = slotsData.slots.find((s) => s.id === statsSlotId);
+      if (slot) return slot.kind;
+    }
+    return statsKindFilter === "all" ? null : statsKindFilter;
+  }, [statsSlotId, slotsData, statsKindFilter]);
+  const gatsbyStatsView = isGatsbySlotKind(statsViewKind);
+
   const salesReport = useMemo(
     () =>
       salesStats ?
-        salesStats.report ?? salesReportFromSold(salesStats.sold)
+        salesStats.report ?? salesReportFromSold(salesStats.sold, statsViewKind)
       : null,
-    [salesStats],
+    [salesStats, statsViewKind],
   );
 
   const salesReportTree = useMemo(
@@ -2769,6 +2818,10 @@ export default function AdminDashboard() {
               >
                 Дом Рождества
               </a>
+              <StorefrontPageLink kind={GATSBY_DOM_ROZHDESTVA_SLOT_KIND} />
+              {HALL_EVENTS.map((event) => (
+                <StorefrontPageLink key={`sf-${event.kind}`} kind={event.kind} />
+              ))}
               <a
                 href="/koncert-vivaldi"
                 className="btn btn-secondary"
@@ -2983,6 +3036,14 @@ export default function AdminDashboard() {
                   Обновление каждые 20 с · {checkInStats.timezone} · по дате сеанса
                   {statsQueryRange ? ` · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}` : ""}
                   {statsKindFilter === "all" ? "" : ` · ${slotSalesChannelLabel(statsKindFilter)}`}
+                  {statsViewKind && storefrontPageHref(statsViewKind) ?
+                    <>
+                      {" · "}
+                      <a href={storefrontPageHref(statsViewKind)!} target="_blank" rel="noreferrer">
+                        витрина
+                      </a>
+                    </>
+                  : null}
                 </span>
               ) : statsPeriod === "storefront" && statsKindFilter === "all" ? (
                 <span className="admin-hint">Выберите витрину в фильтре «Событие»</span>
@@ -3145,6 +3206,11 @@ export default function AdminDashboard() {
                   ))}
                 </select>
               </label>
+              {statsViewKind && storefrontPageHref(statsViewKind) ? (
+                <StorefrontPageLink kind={statsViewKind} className="btn btn-secondary">
+                  Открыть витрину
+                </StorefrontPageLink>
+              ) : null}
               <label>
                 Проход на входе
                 <select
@@ -3375,10 +3441,19 @@ export default function AdminDashboard() {
                             <tr>
                               <th>Дата / время</th>
                               <th>Сеанс</th>
-                              <th className="num">Взр.</th>
-                              <th className="num">Дет.</th>
-                              <th className="num">Льг.</th>
-                              <th className="num">Груп.</th>
+                              {gatsbyStatsView ? (
+                                <>
+                                  <th className="num">Dress-code</th>
+                                  <th className="num">Стандарт</th>
+                                </>
+                              ) : (
+                                <>
+                                  <th className="num">Взр.</th>
+                                  <th className="num">Дет.</th>
+                                  <th className="num">Льг.</th>
+                                  <th className="num">Груп.</th>
+                                </>
+                              )}
                               <th className="num">Всего</th>
                             </tr>
                           </thead>
@@ -3404,10 +3479,19 @@ export default function AdminDashboard() {
                                         </span>
                                       </button>
                                     </td>
-                                    <td className="num">{day.adult}</td>
-                                    <td className="num">{day.child}</td>
-                                    <td className="num">{day.concession}</td>
-                                    <td className="num">{day.group}</td>
+                                    {gatsbyStatsView ? (
+                                      <>
+                                        <td className="num">{day.concession}</td>
+                                        <td className="num">{day.adult}</td>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <td className="num">{day.adult}</td>
+                                        <td className="num">{day.child}</td>
+                                        <td className="num">{day.concession}</td>
+                                        <td className="num">{day.group}</td>
+                                      </>
+                                    )}
                                     <td className="num">{day.total}</td>
                                   </tr>
                                   {open ?
@@ -3433,10 +3517,19 @@ export default function AdminDashboard() {
                                       >
                                         <td className="mono">{row.timeKey}</td>
                                         <td className="admin-stats-row-title">{truncateText(row.title, 48)}</td>
-                                        <td className="num">{row.adult}</td>
-                                        <td className="num">{row.child}</td>
-                                        <td className="num">{row.concession}</td>
-                                        <td className="num">{row.group ?? 0}</td>
+                                        {gatsbyStatsView ? (
+                                          <>
+                                            <td className="num">{row.concession}</td>
+                                            <td className="num">{row.adult}</td>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <td className="num">{row.adult}</td>
+                                            <td className="num">{row.child}</td>
+                                            <td className="num">{row.concession}</td>
+                                            <td className="num">{row.group ?? 0}</td>
+                                          </>
+                                        )}
                                         <td className="num">{row.total}</td>
                                       </tr>
                                     ))
@@ -3907,7 +4000,7 @@ export default function AdminDashboard() {
                 <select name="kind" defaultValue={NEBO_REKA_SLOT_KIND} required>
                   {SLOT_KIND_CHOICES.map((k) => (
                     <option key={k} value={k}>
-                      {k}
+                      {slotSalesChannelLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -4160,7 +4253,17 @@ export default function AdminDashboard() {
                   </div>
                 ) : null}
                 <p className="admin-hint admin-hint--tight mono">id: {s.id}</p>
-                <p className="admin-hint admin-hint--tight mono">kind: {s.kind}</p>
+                <p className="admin-hint admin-hint--tight">
+                  {slotSalesChannelLabel(s.kind)}
+                  {storefrontPageHref(s.kind) ?
+                    <>
+                      {" · "}
+                      <a href={storefrontPageHref(s.kind)!} target="_blank" rel="noreferrer">
+                        витрина {storefrontPageHref(s.kind)}
+                      </a>
+                    </>
+                  : <span className="mono">kind: {s.kind}</span>}
+                </p>
                 <p className="admin-hint admin-hint--tight">Часовой пояс: {slotsData.timezone}</p>
                 <div className="admin-row admin-row--modal">
                   <div className="admin-field admin-field-narrow">
@@ -4192,6 +4295,35 @@ export default function AdminDashboard() {
                 <div className="admin-field admin-field--full">
                   <label>Цены, BYN</label>
                   <div className="price-grid price-grid--modal">
+                    {isGatsbySlotKind(s.kind) ? (
+                      <>
+                        <span className="admin-muted-text">Dress-code</span>
+                        <input
+                          name="priceConcessionCents"
+                          type="number"
+                          min={0}
+                          step={0.01}
+                          placeholder="—"
+                          defaultValue={
+                            s.priceConcessionCents != null ?
+                              minorToMajorNumber(s.priceConcessionCents)
+                            : ""
+                          }
+                        />
+                        <span className="admin-muted-text">Стандарт</span>
+                        <input
+                          name="priceAdultCents"
+                          type="number"
+                          min={0}
+                          step={0.01}
+                          placeholder="—"
+                          defaultValue={
+                            s.priceAdultCents != null ? minorToMajorNumber(s.priceAdultCents) : ""
+                          }
+                        />
+                      </>
+                    ) : (
+                      <>
                     <span className="admin-muted-text">Взр.</span>
                     <input
                       name="priceAdultCents"
@@ -4227,6 +4359,8 @@ export default function AdminDashboard() {
                         : ""
                       }
                     />
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="admin-row admin-row--modal">
@@ -4235,7 +4369,7 @@ export default function AdminDashboard() {
                     <select id="edit-slot-kind" name="kind" defaultValue={s.kind} required>
                       {SLOT_KIND_CHOICES.map((k) => (
                         <option key={k} value={k}>
-                          {k}
+                          {slotSalesChannelLabel(k)}
                         </option>
                       ))}
                     </select>
@@ -4409,7 +4543,7 @@ export default function AdminDashboard() {
                 <select id="bulk-kind" name="bulkKind" defaultValue={NEBO_REKA_SLOT_KIND} required>
                   {SLOT_KIND_CHOICES.map((k) => (
                     <option key={k} value={k}>
-                      {k}
+                      {slotSalesChannelLabel(k)}
                     </option>
                   ))}
                 </select>
