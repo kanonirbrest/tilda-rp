@@ -553,16 +553,30 @@ export async function buildDomRozhdestvaTicketHtml(
       width: 175px;
       height: 85px;
     }
-    .sheet--concert .label-venue { top: 482px; }
-    .sheet--concert .venue-block { top: 506px; }
-    .sheet--concert .label-price { top: 572px; }
+    .sheet--concert .label-seat {
+      left: 65px;
+      top: 444px;
+      width: 310px;
+      height: 24px;
+    }
+    .sheet--concert .value-seat {
+      left: 65px;
+      top: 469px;
+      width: 375px;
+      font-size: 19px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .sheet--concert .label-venue { top: 510px; }
+    .sheet--concert .venue-block { top: 534px; }
+    .sheet--concert .label-price { top: 596px; }
     .sheet--concert .value-price {
-      top: 596px;
+      top: 620px;
       width: 338px;
       height: 27px;
     }
-    .sheet--concert .label-order { top: 637px; }
-    .sheet--concert .value-order { top: 666px; }
+    .sheet--concert .label-order { top: 660px; }
+    .sheet--concert .value-order { top: 688px; }
     .sheet--concert .legal {
       top: 742px;
       height: 255px;
@@ -752,6 +766,12 @@ export async function buildDomRozhdestvaTicketHtml(
     <p class="value value-type">${escapeHtml(typeStr)}</p>`
     }
     ${dividers ? `<div class="meta-dividers">${img(dividers, "")}</div>` : ""}
+    ${
+      isConcert && typeStr
+        ? `<p class="label label-seat">посадочное место</p>
+    <p class="value value-seat">${escapeHtml(typeStr)}</p>`
+        : ""
+    }
     <p class="label label-venue">место проведения</p>
     <p class="venue-block"><span class="street">Машерова 15/1,</span><span class="hint">вход со двора</span></p>
     <p class="label label-price">стоимость билета</p>
