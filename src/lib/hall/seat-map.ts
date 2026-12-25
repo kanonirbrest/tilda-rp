@@ -19,9 +19,17 @@ export function buildHallSeatMap(
   for (const sector of HALL_SECTORS) {
     for (let row = 1; row <= HALL_ALL_ROWS.length; row++) {
       const priceCents = event.rowPriceCents(sector, row);
+      const defaultOnSale = priceCents != null && event.isDefaultOnSale(sector, row);
       for (let seat = 1; seat <= hallRowSeatCount(row); seat++) {
         const key = `${sector}:${row}:${seat}`;
-        const selectable = priceCents != null && overrides?.[key] !== false;
+        const override = overrides?.[key];
+        const selectable =
+          priceCents != null && (override === undefined ? defaultOnSale : override);
+        const availability = selectable
+          ? "sale"
+          : defaultOnSale
+            ? "reserved"
+            : "ticketpro";
         seats.push({
           key,
           sector,
@@ -29,7 +37,7 @@ export function buildHallSeatMap(
           seat,
           priceCents: priceCents ?? 0,
           selectable,
-          availability: priceCents == null ? "ticketpro" : selectable ? "sale" : "reserved",
+          availability,
           label: `Сектор ${sector}, ряд ${row}, место ${seat}`,
         });
       }

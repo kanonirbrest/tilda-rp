@@ -15,13 +15,14 @@ export type HallEvent = {
   /** Возрастной ценз на билете, например `6+`. */
   ageRating?: string;
   path: string;
-  /** Цена ряда в копейках. null — ряд продаёт Тикетпро, у нас его открыть нельзя. */
+  /** Цена ряда в копейках. null — ряд без цены (открыть в продажу нельзя). */
   rowPriceCents: (sector: HallSector, row: number) => number | null;
+  /** Открыт ли ряд в продажу по умолчанию (без ручных оверрайдов в админке). */
+  isDefaultOnSale: (sector: HallSector, row: number) => boolean;
 };
 
-/** Сектор B продаём сами, сектор A отдан Тикетпро. */
-function symphonyRowPriceCents(sector: HallSector, row: number): number | null {
-  if (sector === "A") return null;
+/** Сетка цен симметрична для секторов A и B; по умолчанию в продаже только B. */
+function symphonyRowPriceCents(_sector: HallSector, row: number): number {
   if (row <= 4) return 14_000;
   if (row <= 8) return 12_500;
   if (row === 9) return 11_500;
@@ -38,6 +39,7 @@ export const SYMPHONY_EVENT: HallEvent = {
   ageRating: "6+",
   path: "/simfonicheskiy-orkestr",
   rowPriceCents: symphonyRowPriceCents,
+  isDefaultOnSale: (sector) => sector === "B",
 };
 
 export const HALL_EVENTS: HallEvent[] = [SYMPHONY_EVENT];
