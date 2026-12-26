@@ -1012,7 +1012,7 @@ function OrderTicketRefundButton({
   }
 
   return (
-    <div style={{ marginTop: "0.35rem" }}>
+    <div>
       <button
         type="button"
         className={`btn btn-danger btn-compact ${busy ? "is-loading" : ""}`}
@@ -1030,15 +1030,135 @@ function OrderTicketRefundButton({
   );
 }
 
+function OrderTicketCheckInButton({
+  order,
+  ticket,
+  onDone,
+}: {
+  order: OrderRow;
+  ticket: OrderRow["tickets"][number];
+  onDone: (msg: string) => void | Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  if (order.status.toUpperCase() !== "PAID" || ticket.refundedAt || ticket.usedAt) {
+    return null;
+  }
+
+  async function onCheckIn() {
+    if (!window.confirm("Отметить, что клиент прошёл по этому билету? Повторно отсканировать его будет нельзя.")) {
+      return;
+    }
+    setErr("");
+    setBusy(true);
+    try {
+      await apiFetch<{ ok?: boolean; already?: boolean; markedCount?: number }>(
+        `/api/admin/orders/${encodeURIComponent(order.id)}/check-in`,
+        {
+          method: "POST",
+          body: JSON.stringify({ ticketId: ticket.id }),
+        },
+      );
+      await onDone("Проход по билету отмечен.");
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        className={`btn btn-primary btn-compact ${busy ? "is-loading" : ""}`}
+        disabled={busy}
+        onClick={() => void onCheckIn()}
+      >
+        Клиент прошёл
+      </button>
+      {err ? (
+        <p className="admin-alert admin-alert--err admin-hint--tight" style={{ marginTop: "0.35rem" }}>
+          {err}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function OrderCheckInAllButton({
+  order,
+  onDone,
+}: {
+  order: OrderRow;
+  onDone: (msg: string) => void | Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const remaining = order.tickets.filter((t) => !t.refundedAt && !t.usedAt);
+  if (order.status.toUpperCase() !== "PAID" || remaining.length === 0) {
+    return null;
+  }
+
+  async function onCheckInAll() {
+    const label =
+      remaining.length === 1 ? "Отметить проход по билету?"
+      : `Отметить проход сразу по всем оставшимся билетам (${remaining.length} шт.)?`;
+    if (!window.confirm(`${label} Повторно отсканировать их будет нельзя.`)) {
+      return;
+    }
+    setErr("");
+    setBusy(true);
+    try {
+      await apiFetch<{ ok?: boolean; already?: boolean; markedCount?: number }>(
+        `/api/admin/orders/${encodeURIComponent(order.id)}/check-in`,
+        {
+          method: "POST",
+          body: JSON.stringify({ all: true }),
+        },
+      );
+      await onDone(
+        remaining.length === 1 ? "Проход по билету отмечен." : `Отмечен проход по всем билетам (${remaining.length} шт.).`,
+      );
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: "0.45rem" }}>
+      <button
+        type="button"
+        className={`btn btn-primary btn-compact ${busy ? "is-loading" : ""}`}
+        disabled={busy}
+        onClick={() => void onCheckInAll()}
+      >
+        {remaining.length === 1 ? "Клиент прошёл" : `Клиент прошёл (все ${remaining.length} шт.)`}
+      </button>
+      {err ? (
+        <p className="admin-alert admin-alert--err admin-hint--tight" style={{ marginTop: "0.35rem" }}>
+          {err}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function OrderModalBody({
   o,
   onFullRefundDone,
   onTicketRefunded,
+  onTicketsCheckedIn,
   onPendingCancelled,
 }: {
   o: OrderRow;
   onFullRefundDone: (kind: "ok" | "duplicate") => void;
   onTicketRefunded: () => void | Promise<void>;
+  onTicketsCheckedIn: (msg: string) => void | Promise<void>;
   onPendingCancelled: () => void | Promise<void>;
 }) {
   const [manualParent, setManualParent] = useState("");
@@ -1088,6 +1208,7 @@ function OrderModalBody({
             ) : (
               <span className="admin-muted-text">Нет действующих билетов (все возвращены).</span>
             )}
+            <OrderCheckInAllButton order={o} onDone={onTicketsCheckedIn} />
           </div>
         </div>
       ) : o.status.toUpperCase() === "REFUNDED" ? (
@@ -1161,12 +1282,29 @@ function OrderModalBody({
                       </span>
                     </div>
                   ) : null}
-                  <OrderTicketRefundButton
-                    order={o}
-                    ticket={t}
-                    manualParent={manualParent}
-                    onDone={onTicketRefunded}
-                  />
+                  {o.status.toUpperCase() === "PAID" && !t.refundedAt && !t.usedAt ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.5rem",
+                        alignItems: "flex-start",
+                        marginTop: "0.35rem",
+                      }}
+                    >
+                      <OrderTicketRefundButton
+                        order={o}
+                        ticket={t}
+                        manualParent={manualParent}
+                        onDone={onTicketRefunded}
+                      />
+                      <OrderTicketCheckInButton
+                        order={o}
+                        ticket={t}
+                        onDone={onTicketsCheckedIn}
+                      />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -3746,6 +3884,22 @@ export default function AdminDashboard() {
             }}
             onTicketRefunded={async () => {
               setInfoMsg("Возврат по билету оформлен.");
+              const orderId = modal.order.id;
+              try {
+                const q = new URLSearchParams({ limit: "2000" });
+                if (orderEventKindFilter !== "all") q.set("kind", orderEventKindFilter);
+                if (orderEventDateFilter !== "all") q.set("date", orderEventDateFilter);
+                const data = await apiFetch<OrdersResponse>(`/api/admin/orders?${q}`);
+                setOrdersData(data);
+                const next = data.orders.find((x) => x.id === orderId);
+                if (next) setModal({ type: "order", order: next });
+              } catch (e: unknown) {
+                setErrMsg(e instanceof Error ? e.message : String(e));
+                void loadOrders();
+              }
+            }}
+            onTicketsCheckedIn={async (msg) => {
+              setInfoMsg(msg);
               const orderId = modal.order.id;
               try {
                 const q = new URLSearchParams({ limit: "2000" });
