@@ -27,12 +27,6 @@ function formatEventSection(
   }
   lines.push(`Ожидают оплаты: ${totals.reserved}`, `Возвраты: ${totals.refunded}`);
 
-  const promos = rows.filter((r) => r.kind === "promo" && r.sold > 0);
-  if (promos.length > 0) {
-    lines.push("По промокодам (входят в продажи):");
-    for (const row of promos) lines.push(`• ${row.label}: ${row.sold}`);
-  }
-
   for (const r of stats.revenue) {
     lines.push(`Выручка за вычетом возвратов: ${formatMinorUnits(r.netCents, r.currency)}`);
   }
