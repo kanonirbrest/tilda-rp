@@ -18,9 +18,12 @@ export default function OccupancyPage() {
   const [matchBusy, setMatchBusy] = useState(false);
   const [matchMsg, setMatchMsg] = useState("");
 
-  const load = useCallback(async (date: string | null) => {
-    setLoading(true);
-    setErrMsg("");
+  const load = useCallback(async (date: string | null, opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setLoading(true);
+      setErrMsg("");
+    }
     try {
       const url = date
         ? `/api/admin/stats/occupancy?date=${encodeURIComponent(date)}`
@@ -35,9 +38,9 @@ export default function OccupancyPage() {
       setSelectedDate(json.date);
       setUpdatedAt(new Date());
     } catch (e) {
-      setErrMsg(e instanceof Error ? e.message : String(e));
+      if (!silent) setErrMsg(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -100,7 +103,7 @@ export default function OccupancyPage() {
 
   useEffect(() => {
     if (!authed || !selectedDate) return;
-    const id = window.setInterval(() => void load(selectedDate), REFRESH_MS);
+    const id = window.setInterval(() => void load(selectedDate, { silent: true }), REFRESH_MS);
     return () => window.clearInterval(id);
   }, [authed, selectedDate, load]);
 
@@ -155,7 +158,11 @@ export default function OccupancyPage() {
         errMsg={errMsg}
         extraAlert={matchMsg}
         onRefresh={() => void load(selectedDate)}
-        onSelectDate={(d) => void load(d)}
+        onSelectDate={(d) => {
+          if (d === selectedDate) return;
+          setSelectedDate(d);
+          void load(d);
+        }}
         toolbarExtra={
           <AdminActionMenu
             triggerClassName="btn btn-secondary btn-compact"

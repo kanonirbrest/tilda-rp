@@ -14,9 +14,12 @@ export function KassaOccupancy() {
   const [errMsg, setErrMsg] = useState("");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
-  const load = useCallback(async (date: string | null) => {
-    setLoading(true);
-    setErrMsg("");
+  const load = useCallback(async (date: string | null, opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setLoading(true);
+      setErrMsg("");
+    }
     try {
       const url = date
         ? `/api/kassa/occupancy?date=${encodeURIComponent(date)}`
@@ -34,9 +37,9 @@ export function KassaOccupancy() {
       setSelectedDate(json.date);
       setUpdatedAt(new Date());
     } catch (e) {
-      setErrMsg(e instanceof Error ? e.message : String(e));
+      if (!silent) setErrMsg(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -46,7 +49,7 @@ export function KassaOccupancy() {
 
   useEffect(() => {
     if (!selectedDate) return;
-    const id = window.setInterval(() => void load(selectedDate), REFRESH_MS);
+    const id = window.setInterval(() => void load(selectedDate, { silent: true }), REFRESH_MS);
     return () => window.clearInterval(id);
   }, [selectedDate, load]);
 
@@ -76,7 +79,11 @@ export function KassaOccupancy() {
         updatedAt={updatedAt}
         errMsg={errMsg}
         onRefresh={() => void load(selectedDate)}
-        onSelectDate={(d) => void load(d)}
+        onSelectDate={(d) => {
+          if (d === selectedDate) return;
+          setSelectedDate(d);
+          void load(d);
+        }}
       />
     </div>
   );

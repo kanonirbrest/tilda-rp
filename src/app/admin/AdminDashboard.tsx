@@ -1539,7 +1539,7 @@ export default function AdminDashboard() {
 
   const statsRangeIsSingleDay = statsQueryRange != null && statsQueryRange.from === statsQueryRange.to;
 
-  const loadDayStats = useCallback(async () => {
+  const loadDayStats = useCallback(async (opts?: { silent?: boolean }) => {
     if (!statsQueryRange) return;
     const span = dateKeyDayIndex(statsQueryRange.to) - dateKeyDayIndex(statsQueryRange.from) + 1;
     if (span > STATS_RANGE_MAX_DAYS) {
@@ -1548,8 +1548,11 @@ export default function AdminDashboard() {
       setSalesStats(null);
       return;
     }
-    setErrMsg("");
-    setStatsLoading(true);
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setErrMsg("");
+      setStatsLoading(true);
+    }
     try {
       const baseQ = new URLSearchParams(
         statsQueryRange.from === statsQueryRange.to ?
@@ -1569,11 +1572,13 @@ export default function AdminDashboard() {
       setCheckInStats(checkIn);
       setSalesStats(sales);
     } catch (e: unknown) {
-      setErrMsg(e instanceof Error ? e.message : String(e));
-      setCheckInStats(null);
-      setSalesStats(null);
+      if (!silent) {
+        setErrMsg(e instanceof Error ? e.message : String(e));
+        setCheckInStats(null);
+        setSalesStats(null);
+      }
     } finally {
-      setStatsLoading(false);
+      if (!silent) setStatsLoading(false);
     }
   }, [statsQueryRange, statsKindFilter, statsSlotId, statsVisitFilter, statsDateBy]);
 
@@ -1723,7 +1728,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (!authed || (tab !== "stats" && tab !== "stats-sessions")) return;
-    const id = window.setInterval(() => void loadDayStats(), 20_000);
+    const id = window.setInterval(() => void loadDayStats({ silent: true }), 20_000);
     return () => window.clearInterval(id);
   }, [authed, tab, loadDayStats]);
 

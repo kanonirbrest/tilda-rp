@@ -72,6 +72,7 @@ export function AdminDateField({
   }, [current]);
 
   function setYmd(next: string) {
+    if (next === current) return;
     if (!controlled) setInternal(next);
     onChange?.(next);
   }
