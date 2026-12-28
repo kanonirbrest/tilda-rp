@@ -494,13 +494,42 @@
 }
 
 .admin-root .btn-danger {
-  background: #3d2024;
-  color: #fecaca;
-  border-color: #7f1d1d;
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.45);
 }
 
 .admin-root .btn-danger:hover:not(:disabled) {
-  filter: brightness(1.12);
+  filter: none;
+  background: rgba(248, 113, 113, 0.22);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+.admin-root .btn-create {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+.admin-root .btn-create:hover:not(:disabled) {
+  filter: none;
+  background: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.62);
+  color: #a7f3d0;
+}
+
+.admin-root .btn-export {
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+.admin-root .btn-export:hover:not(:disabled) {
+  filter: none;
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
 }
 
 .admin-root .btn-success {

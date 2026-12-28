@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { BarChart3, Plus, RefreshCw } from "lucide-react";
+import { BarChart3, Download, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
 import { AdminDateField, AdminDateRangeField } from "@/components/admin/date-field";
 import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
@@ -2555,15 +2555,16 @@ export default function AdminDashboard() {
                   .join(" · ")}
               </p>
               <div className="admin-filter-bar__actions">
-                <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
+                <button type="button" className="btn btn-create btn-compact" onClick={() => setModal({ type: "slot-single" })}>
                   <Plus size={15} strokeWidth={2} aria-hidden />
                   Новый сеанс
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-compact"
+                  className="btn btn-export btn-compact"
                   onClick={() => void downloadCustomersCsv()}
                 >
+                  <Download size={14} strokeWidth={2} aria-hidden />
                   CSV покупателей
                 </button>
                 <button
@@ -2666,9 +2667,10 @@ export default function AdminDashboard() {
                   <div className="admin-filter-bar__actions">
                     <button
                       type="button"
-                      className="btn btn-secondary btn-compact"
+                      className="btn btn-export btn-compact"
                       onClick={() => void downloadCustomersCsv()}
                     >
+                      <Download size={14} strokeWidth={2} aria-hidden />
                       CSV покупателей
                     </button>
                     <button
@@ -2888,16 +2890,17 @@ export default function AdminDashboard() {
               </p>
             ) : null}
             <div className="admin-schedule-ops">
-                  <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
+                  <button type="button" className="btn btn-create btn-compact" onClick={() => setModal({ type: "slot-single" })}>
                     <Plus size={15} strokeWidth={2} aria-hidden />
                     Новый сеанс
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-compact"
+                    className="btn btn-create btn-compact"
                     onClick={() => setModal({ type: "slot-bulk" })}
                     disabled={!slotsData}
                   >
+                    <Plus size={15} strokeWidth={2} aria-hidden />
                     Сеансы на день
                   </button>
                   <AdminActionMenu
@@ -2952,6 +2955,7 @@ export default function AdminDashboard() {
                     title="Удаляются только слоты без заказов за выбранную дату"
                     onClick={() => void deleteSlotsForSelectedDate()}
                   >
+                    <Trash2 size={14} strokeWidth={2} aria-hidden />
                     Удалить сеансы за дату
                   </button>
             </div>
@@ -3694,8 +3698,9 @@ export default function AdminDashboard() {
               >
                 <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
               </button>
-              <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "promo-new" })}>
-                + Промокод
+              <button type="button" className="btn btn-create btn-compact" onClick={() => setModal({ type: "promo-new" })}>
+                <Plus size={15} strokeWidth={2} aria-hidden />
+                Промокод
               </button>
             </div>
             <p className="admin-hint admin-hint--inline">

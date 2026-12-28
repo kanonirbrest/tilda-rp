@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
 import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
 import { AdminModalFrame } from "@/components/admin/modal";
@@ -347,7 +348,8 @@ export function PrintTicketsAdmin() {
       />
       <div className="admin-panel-head admin-panel-head--tight">
         <div className="admin-print-toolbar">
-          <button type="button" className="btn btn-compact" disabled={busy} onClick={openCreate}>
+          <button type="button" className="btn btn-create btn-compact" disabled={busy} onClick={openCreate}>
+            <Plus size={15} strokeWidth={2} aria-hidden />
             Создать архив
           </button>
           {lastRange ? (
