@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
+import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
 import { AdminModalFrame } from "@/components/admin/modal";
 import { AdminPagination } from "@/components/admin/pagination";
 import { PRINT_TICKET_ISSUE_MAX } from "@/lib/print-ticket-token";
@@ -340,6 +341,10 @@ export function PrintTicketsAdmin() {
 
   return (
     <section className="admin-panel admin-panel--tight" aria-label="Печатные билеты">
+      <AdminLoadingOverlay
+        show={loading || rangeArchiveBusy}
+        label={rangeArchiveBusy ? "Собираем архив…" : "Загрузка…"}
+      />
       <div className="admin-panel-head admin-panel-head--tight">
         <div className="admin-print-toolbar">
           <button type="button" className="btn btn-compact" disabled={busy} onClick={openCreate}>

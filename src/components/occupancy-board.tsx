@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { AdminDateField } from "@/components/admin/date-field";
+import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
 import type {
   OccupancyResponse,
   OccupancySlot,
@@ -214,6 +215,7 @@ export function OccupancyBoard({
       {extraAlert ? <div className="admin-alert">{extraAlert}</div> : null}
 
       <section className="admin-panel admin-panel--tight" aria-label="Загрузка сеансов">
+        <AdminLoadingOverlay show={loading} />
         <div className="admin-panel-head admin-panel-head--stack admin-panel-head--tight">
           <div className="admin-toolbar-row">
             <button

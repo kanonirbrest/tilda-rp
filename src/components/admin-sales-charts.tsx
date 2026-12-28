@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { AdminDateRangeField } from "@/components/admin/date-field";
+import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
 import {
   formatDateKeyShort,
   formatDateRangeLabel,
@@ -413,6 +414,7 @@ export function AdminSalesCharts() {
 
   return (
     <section className="admin-panel admin-panel--tight" id="tab-charts" aria-label="Графики продаж">
+      <AdminLoadingOverlay show={loading} />
       <div className="admin-filter-bar">
         <aside className="admin-filter-bar__mode">
           <p className="admin-filter-bar__kicker">Ось времени</p>

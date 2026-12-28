@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { BarChart3, Plus, RefreshCw } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
 import { AdminDateField, AdminDateRangeField } from "@/components/admin/date-field";
+import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
 import { AdminModalFrame } from "@/components/admin/modal";
 import { AdminPagination } from "@/components/admin/pagination";
 import { AdminSelect } from "@/components/admin/select";
@@ -2541,6 +2542,7 @@ export default function AdminDashboard() {
 
       {tab === "today" ? (
         <section className="admin-panel admin-panel--tight" id="tab-today" aria-label="Сегодня">
+          <AdminLoadingOverlay show={loading} />
           <div className="admin-filter-bar">
             <div className="admin-filter-bar__top">
               <p className="admin-filter-bar__status">
@@ -2646,6 +2648,7 @@ export default function AdminDashboard() {
 
       {tab === "orders" ? (
         <section className="admin-panel admin-panel--tight" id="tab-orders" aria-label="Заказы">
+          <AdminLoadingOverlay show={loading} />
             <div className="admin-filter-bar admin-filter-bar--orders">
               <div className="admin-filter-bar__main">
                 {ordersData?.truncated ? (
@@ -2835,6 +2838,7 @@ export default function AdminDashboard() {
 
       {tab === "schedule" ? (
         <section className="admin-panel admin-panel--tight" id="tab-schedule" aria-label="Сеансы по дате">
+          <AdminLoadingOverlay show={loading} />
           <div className="admin-filter-bar admin-filter-bar--schedule">
             <div className="admin-filter-bar__top">
               <div className="admin-filter-bar__intro">
@@ -3019,6 +3023,7 @@ export default function AdminDashboard() {
           id="tab-report"
           aria-label="Отчёт о продажах"
         >
+          <AdminLoadingOverlay show={statsLoading && reportView !== "charts"} />
           <div className="admin-filter-bar admin-filter-bar--stats">
             <div className="admin-filter-bar__top">
               <p className="admin-filter-bar__status">
@@ -3677,6 +3682,7 @@ export default function AdminDashboard() {
 
       {tab === "promos" ? (
         <section className="admin-panel admin-panel--tight" id="tab-promos" aria-label="Промокоды">
+          <AdminLoadingOverlay show={loading} />
           <div className="admin-panel-head admin-panel-head--tight">
             <div className="admin-toolbar-row">
               <button

@@ -2653,8 +2653,40 @@
 }
 
 .admin-root .admin-panel {
+  position: relative;
   min-width: 0;
   max-width: 100%;
+}
+
+.admin-root .admin-loading-wrap {
+  position: relative;
+}
+
+.admin-root .admin-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: rgba(11, 13, 16, 0.56);
+  backdrop-filter: blur(2px);
+  pointer-events: all;
+}
+
+.admin-root .admin-loading-overlay__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 .admin-root .admin-panel-head--stack {
