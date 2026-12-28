@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { OccupancyBoard } from "@/components/occupancy-board";
+import { AdminActionMenu } from "@/components/admin/action-menu";
 import type { OccupancyResponse } from "@/lib/admin-occupancy";
 
 const REFRESH_MS = 30_000;
@@ -137,11 +138,11 @@ export default function OccupancyPage() {
           <h1 className="admin-brand-title">Загрузка сеансов · Дом Рождества</h1>
         </div>
         <div className="admin-header-right">
-          <a className="btn btn-secondary" href="/kassa">
+          <a className="btn-ghost" href="/kassa">
             Касса
           </a>
-          <a className="btn btn-secondary" href="/admin">
-            ← Общая админка
+          <a className="btn-ghost" href="/admin">
+            ← Админка
           </a>
         </div>
       </header>
@@ -156,14 +157,15 @@ export default function OccupancyPage() {
         onRefresh={() => void load(selectedDate)}
         onSelectDate={(d) => void load(d)}
         toolbarExtra={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={() => void runMatch(true)} disabled={matchBusy}>
-              Проверить ID Ticketpro
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => void runMatch(false)} disabled={matchBusy}>
-              Подобрать ID Ticketpro
-            </button>
-          </>
+          <AdminActionMenu
+            triggerClassName="btn btn-secondary btn-compact"
+            label="Ticketpro"
+            disabled={matchBusy}
+            items={[
+              { type: "item", label: "Проверить ID", onSelect: () => void runMatch(true) },
+              { type: "item", label: "Подобрать ID", onSelect: () => void runMatch(false) },
+            ]}
+          />
         }
       />
     </div>

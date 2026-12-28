@@ -63,7 +63,7 @@ export function KassaOccupancy() {
           <h1 className="admin-brand-title">Загрузка сеансов · Дом Рождества</h1>
         </div>
         <div className="admin-header-right">
-          <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
+          <button type="button" className="btn-ghost" onClick={() => void logout()}>
             Выйти
           </button>
         </div>

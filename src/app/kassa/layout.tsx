@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "react-day-picker/style.css";
 import "../admin/admin.css";
 
 export const metadata: Metadata = {

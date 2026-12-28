@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { AdminActionMenu } from "@/components/admin/action-menu";
 import { PRINT_TICKET_ISSUE_MAX } from "@/lib/print-ticket-token";
 type PrintTicketTier = "ADULT" | "CHILD";
 
@@ -310,7 +311,7 @@ export function PrintTicketsAdmin() {
   return (
     <section className="admin-panel admin-panel--tight" aria-label="Печатные билеты">
       <div className="admin-panel-head admin-panel-head--tight">
-        <form className="admin-toolbar-row" onSubmit={(e) => void onIssue(e)}>
+        <form className="admin-print-toolbar" onSubmit={(e) => void onIssue(e)}>
           <label className="admin-field admin-field-narrow">
             Количество
             <input
@@ -337,47 +338,43 @@ export function PrintTicketsAdmin() {
               checked={testExport}
               onChange={(e) => setTestExport(e.target.checked)}
             />
-            Тестовая выгрузка
+            Тест
           </label>
-          <button type="submit" className="btn" disabled={busy}>
-            Сгенерировать билеты
+          <button type="submit" className="btn btn-compact" disabled={busy}>
+            PDF
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-compact"
             disabled={busy}
             onClick={() => void onIssueArchive()}
           >
-            {archiveBusy ? "Собираем архив…" : "Сгенерировать архив"}
+            {archiveBusy ? "Архив…" : "Архив"}
           </button>
           {lastRange ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={busy}
-                onClick={() => downloadPdf(lastRange.from, lastRange.to)}
-              >
-                Скачать PDF {padSerial(lastRange.from)}–{padSerial(lastRange.to)}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={busy}
-                onClick={() => void downloadRangeArchive(lastRange.from, lastRange.to)}
-              >
-                {rangeArchiveBusy ?
-                  "Собираем архив…"
-                : `Скачать архив ${padSerial(lastRange.from)}–${padSerial(lastRange.to)}`}
-              </button>
-            </>
+            <AdminActionMenu
+              triggerClassName="btn btn-secondary btn-compact"
+              label={`${padSerial(lastRange.from)}–${padSerial(lastRange.to)}`}
+              disabled={busy}
+              items={[
+                {
+                  type: "item",
+                  label: "Скачать PDF",
+                  onSelect: () => downloadPdf(lastRange.from, lastRange.to),
+                },
+                {
+                  type: "item",
+                  label: rangeArchiveBusy ? "Собираем архив…" : "Скачать архив",
+                  onSelect: () => void downloadRangeArchive(lastRange.from, lastRange.to),
+                  disabled: rangeArchiveBusy,
+                },
+              ]}
+            />
           ) : null}
         </form>
         <p className="admin-hint admin-hint--inline">
-          Сгенерировать билеты — PDF. Сгенерировать архив — Excel + PNG с QR. Оба создают новые билеты. Галочка
-          «Тестовая выгрузка» только скачивает файл: билеты в базу не пишутся и номера не занимаются. QR из такого
-          файла не откроет билет. Взрослые VB00001–VB05000, детские DB05001–DB10000. Повторное скачивание архива
-          той же пачки билеты не создаёт.
+          PDF или архив (Excel + PNG) создают новые билеты. «Тест» только скачивает файл, номера не занимает.
+          Взрослые VB00001–VB05000, детские DB05001–DB10000.
         </p>
       </div>
 

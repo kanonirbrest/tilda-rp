@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { RefreshCw } from "lucide-react";
+import { AdminDateChips } from "@/components/admin/date-chips";
 import type {
   OccupancyResponse,
   OccupancySlot,
@@ -23,14 +25,6 @@ function fillLevel(taken: number, capacity: number | null): FillLevel | null {
 function fillPercent(taken: number, capacity: number | null): number {
   if (capacity == null || capacity <= 0) return 0;
   return Math.min(100, Math.round((taken / capacity) * 100));
-}
-
-function dayLabel(key: string): string {
-  return new Date(`${key}T12:00:00`).toLocaleDateString("ru-RU", {
-    day: "numeric",
-    month: "short",
-    weekday: "short",
-  });
 }
 
 function formatTime(d: Date): string {
@@ -224,11 +218,12 @@ export function OccupancyBoard({
           <div className="admin-toolbar-row">
             <button
               type="button"
-              className={`btn btn-secondary ${loading ? "is-loading" : ""}`}
+              className="admin-icon-btn"
               onClick={onRefresh}
               disabled={loading}
+              aria-label="Обновить"
             >
-              Обновить
+              <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
             </button>
             {toolbarExtra}
             <span className="admin-hint">
@@ -237,19 +232,8 @@ export function OccupancyBoard({
             </span>
           </div>
 
-          {data && data.days.length > 0 ? (
-            <div className="admin-date-chips admin-date-chips--flush" role="group" aria-label="Дата">
-              {data.days.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={`admin-chip ${d === selectedDate ? "admin-chip--on" : ""}`}
-                  onClick={() => onSelectDate(d)}
-                >
-                  {dayLabel(d)}
-                </button>
-              ))}
-            </div>
+          {data && data.days.length > 0 && selectedDate ? (
+            <AdminDateChips dates={data.days} selectedDate={selectedDate} onSelectDate={onSelectDate} />
           ) : null}
         </div>
 
@@ -314,7 +298,7 @@ export function OccupancyBoard({
             <p className="admin-hint admin-hint--tight">
               Занято = билеты наши (включая QR-билеты) + Ticketpro + безнал + группы + касса (из Google-таблиц), только
               оплаченные и без возвратов. Неоплаченные и возвраты в занятость не входят. Данные обновляются по кнопке
-              «Обновить» и автоматически раз в 30 с.
+              обновления и автоматически раз в 30 с.
             </p>
           </>
         )}

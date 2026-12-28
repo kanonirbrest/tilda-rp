@@ -95,6 +95,28 @@ export function wallDaysUtcRange(
   return { start: from.start, end: to.end, from: fromKey, to: toKey, dayCount };
 }
 
+/** Календарные дни YYYY-MM-DD от from до to включительно, без сдвига пояса. */
+export function enumerateDateKeys(fromYmd: string, toYmd: string): string[] | null {
+  const fromKey = fromYmd.trim();
+  const toKey = toYmd.trim();
+  if (!/^(\d{4})-(\d{2})-(\d{2})$/.test(fromKey) || !/^(\d{4})-(\d{2})-(\d{2})$/.test(toKey)) {
+    return null;
+  }
+  if (fromKey > toKey) return null;
+  const [fy, fm, fd] = fromKey.split("-").map(Number);
+  const [ty, tm, td] = toKey.split("-").map(Number);
+  const dayCount =
+    Math.round((Date.UTC(ty!, tm! - 1, td!) - Date.UTC(fy!, fm! - 1, fd!)) / 86_400_000) + 1;
+  if (!Number.isFinite(dayCount) || dayCount < 1) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const keys: string[] = [];
+  for (let i = 0; i < dayCount; i += 1) {
+    const dt = new Date(Date.UTC(fy!, fm! - 1, fd! + i));
+    keys.push(`${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`);
+  }
+  return keys;
+}
+
 export function dateKeyInTz(iso: Date, tz: string): string {
   return iso.toLocaleDateString("en-CA", { timeZone: tz });
 }

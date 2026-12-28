@@ -5,7 +5,13 @@ import {
   reportTicketsWhereForDay,
   reportTicketsWhereForPurchasePeriod,
 } from "@/lib/admin-day-ticket-filter";
-import { dateKeyInTz, getExhibitionTimezone, timeKeyInTz, wallDaysUtcRange } from "@/lib/exhibition-time";
+import {
+  dateKeyInTz,
+  enumerateDateKeys,
+  getExhibitionTimezone,
+  timeKeyInTz,
+  wallDaysUtcRange,
+} from "@/lib/exhibition-time";
 import {
   DOM_ROZHDESTVA_SALES_CATALOG,
   GROUP_REPORT_ROWS,
@@ -41,6 +47,21 @@ export type SalesStatsBySlot = {
   group: number;
   unknown: number;
   total: number;
+};
+
+/** Продажи за календарный день (дата покупки или дата сеанса — как dateBy). */
+export type SalesStatsByDay = {
+  date: string;
+  adult: number;
+  child: number;
+  concession: number;
+  group: number;
+  unknown: number;
+  total: number;
+  paidCents: number;
+  groupCents: number;
+  refundedCents: number;
+  netCents: number;
 };
 
 /** Строка отчёта: тип билета или промокод. */
@@ -95,6 +116,7 @@ export type SalesStatsResult = {
   slotKind: string | null;
   sold: TierSoldCounts;
   bySlot: SalesStatsBySlot[];
+  byDay: SalesStatsByDay[];
   report: SalesReport;
   revenue: SalesRevenue[];
 };
@@ -255,6 +277,7 @@ export async function querySalesStats(params: {
         order: {
           select: {
             status: true,
+            paidAt: true,
             createdAt: true,
             slotId: true,
             lines: { select: { tier: true, unitPriceCents: true } },
@@ -273,13 +296,24 @@ export async function querySalesStats(params: {
         subtotalCents: true,
         refundedCents: true,
         currency: true,
+        paidAt: true,
+        createdAt: true,
         tickets: { select: { source: true }, take: 1 },
+        slot: { select: { startsAt: true } },
       },
     }),
   ]);
 
   const sold = emptyTierCounts();
   const slotMap = new Map<string, SalesStatsBySlot & { startsAt: Date }>();
+  const dayKeys = enumerateDateKeys(range.from, range.to) ?? [range.from];
+  const dayMap = new Map<
+    string,
+    TierSoldCounts & { paidCents: number; groupCents: number; refundedCents: number }
+  >();
+  for (const key of dayKeys) {
+    dayMap.set(key, { ...emptyTierCounts(), paidCents: 0, groupCents: 0, refundedCents: 0 });
+  }
   const tierCells = new Map<string, ReportCell>();
   const extraTierLabels = new Map<string, string>();
   const promoCells = new Map<
@@ -351,6 +385,10 @@ export async function querySalesStats(params: {
     if (status === "PAID" && !refunded) {
       addTier(sold, t.tier, t.source);
       if (!slotId) accumulateSalesSlot(slotMap, { ...t, order: t.order });
+      const dayAt =
+        dateBy === "purchase" ? (t.order.paidAt ?? t.order.createdAt) : t.order.slot.startsAt;
+      const dayBucket = dayMap.get(dateKeyInTz(dayAt, tz));
+      if (dayBucket) addTier(dayBucket, t.tier, t.source);
     }
   }
 
@@ -451,13 +489,23 @@ export async function querySalesStats(params: {
       groupCents: 0,
       refundedCents: 0,
     };
-    if (order.tickets.some((ticket) => ticket.source === "PRINT")) {
+    const isPrint = order.tickets.some((ticket) => ticket.source === "PRINT");
+    if (isPrint) {
       bucket.groupCents += order.subtotalCents;
     } else {
       bucket.paidCents += order.amountCents;
       bucket.refundedCents += Math.max(0, order.refundedCents);
     }
     revenueByCurrency.set(currency, bucket);
+    const dayAt = dateBy === "purchase" ? (order.paidAt ?? order.createdAt) : order.slot.startsAt;
+    const dayBucket = dayMap.get(dateKeyInTz(dayAt, tz));
+    if (dayBucket) {
+      if (isPrint) dayBucket.groupCents += order.subtotalCents;
+      else {
+        dayBucket.paidCents += order.amountCents;
+        dayBucket.refundedCents += Math.max(0, order.refundedCents);
+      }
+    }
   }
   const revenue: SalesRevenue[] =
     revenueByCurrency.size > 0 ?
@@ -472,6 +520,23 @@ export async function querySalesStats(params: {
         }))
     : [{ currency: "BYN", paidCents: 0, groupCents: 0, refundedCents: 0, netCents: 0 }];
 
+  const byDay: SalesStatsByDay[] = dayKeys.map((date) => {
+    const bucket = dayMap.get(date)!;
+    return {
+      date,
+      adult: bucket.adult,
+      child: bucket.child,
+      concession: bucket.concession,
+      group: bucket.group,
+      unknown: bucket.unknown,
+      total: bucket.total,
+      paidCents: bucket.paidCents,
+      groupCents: bucket.groupCents,
+      refundedCents: bucket.refundedCents,
+      netCents: Math.max(0, bucket.paidCents - bucket.refundedCents) + bucket.groupCents,
+    };
+  });
+
   return {
     timezone: tz,
     date: range.from,
@@ -482,6 +547,7 @@ export async function querySalesStats(params: {
     slotKind,
     sold,
     bySlot,
+    byDay,
     revenue,
     report: {
       rows,
