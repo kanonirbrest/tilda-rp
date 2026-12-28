@@ -30,7 +30,7 @@ export function AdminActionMenu({
           <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
         </button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
+      <DropdownMenu.Portal container={typeof document !== "undefined" ? document.querySelector<HTMLElement>(".admin-root") ?? undefined : undefined}>
         <DropdownMenu.Content className="admin-pop admin-pop--menu" align={align} sideOffset={6}>
           {items.map((item, index) => {
             if (item.type === "separator") {

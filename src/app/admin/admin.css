@@ -350,6 +350,19 @@
   background: var(--admin-surface2);
   transition: border-color 0.15s, box-shadow 0.15s;
   font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
+.admin-root input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.admin-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.admin-root textarea,
+.admin-root select {
+  color: var(--admin-text);
+  background-color: var(--admin-surface2);
 }
 
 .admin-root input:focus {
@@ -2303,11 +2316,69 @@
 
 .admin-root .admin-filter-bar--orders {
   grid-template-columns: 1fr;
+  width: 100%;
   margin-bottom: 0.75rem;
 }
 
 .admin-root .admin-filter-bar--orders .admin-filter-bar__grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  grid-template-columns: none;
+  gap: 0.65rem;
+}
+
+.admin-root .admin-filter-bar--orders .admin-filter-field--wide,
+.admin-root .admin-filter-bar--orders .admin-filter-field--wide .admin-select,
+.admin-root .admin-filter-bar--orders .admin-filter-field--wide .admin-combo {
+  width: 100%;
+  max-width: none;
+}
+
+.admin-root .admin-filter-bar--orders .admin-filter-bar__row {
+  width: 100%;
+}
+
+.admin-root .admin-filter-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.85rem;
+  align-items: flex-end;
+}
+
+.admin-root .admin-filter-field--grow {
+  flex: 1 1 16rem;
+}
+
+.admin-root .admin-filter-bar--orders .admin-filter-bar__row .admin-filter-field:first-child {
+  flex: 0 1 14rem;
+}
+
+.admin-root .admin-filter-bar--orders .admin-seg {
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.admin-root .admin-filter-field--hero .admin-combo {
+  border-color: rgba(196, 163, 90, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.12);
+}
+
+.admin-root .admin-filter-warn {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--admin-radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+  color: #fbbf24;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.admin-root .admin-seg button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .admin-root .admin-print-toolbar {
@@ -2356,15 +2427,9 @@
   min-width: 0;
 }
 
-@media (max-width: 900px) {
-  .admin-root .admin-filter-bar--orders .admin-filter-bar__grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
 @media (max-width: 720px) {
-  .admin-root .admin-filter-bar--orders .admin-filter-bar__grid {
-    grid-template-columns: 1fr;
+  .admin-root .admin-filter-bar--orders .admin-filter-bar__row .admin-filter-field:first-child {
+    flex: 1 1 100%;
   }
 
   .admin-root .admin-filter-date-row .admin-combo,
@@ -2376,6 +2441,13 @@
 }
 
 /* Radix overlays portal to document.body — keep outside .admin-root */
+.admin-pop input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.admin-pop textarea,
+.admin-pop select {
+  color: #e8eaef;
+  background-color: #0b0d10;
+}
+
 .admin-pop {
   z-index: 260;
   min-width: var(--radix-popover-trigger-width, 12rem);

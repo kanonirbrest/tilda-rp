@@ -2572,23 +2572,28 @@ export default function AdminDashboard() {
 
       {tab === "orders" ? (
         <section className="admin-panel admin-panel--tight" id="tab-orders" aria-label="Заявки">
-          <div className="admin-panel-head admin-panel-head--tight">
             <div className="admin-filter-bar admin-filter-bar--orders">
               <div className="admin-filter-bar__main">
+                {ordersData?.truncated ? (
+                  <p className="admin-filter-warn" role="status">
+                    Показаны {ordersData.orders.length} из {ordersData.total}. Выберите событие или дату, иначе список
+                    обрезан.
+                  </p>
+                ) : null}
                 <div className="admin-filter-bar__top">
                   <p className="admin-filter-bar__status">
                     {ordersData ?
-                      [
-                        `Заявок: ${filteredOrders.length}`,
-                        `билетов: ${filteredTicketCount}`,
-                        ordersData.total !== ordersData.orders.length ? `в БД: ${ordersData.total}` : null,
-                        ordersData.truncated ? "список обрезан — уточните событие или дату" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
+                      `Заявок: ${filteredOrders.length} · билетов: ${filteredTicketCount}`
                     : "Загрузка…"}
                   </p>
                   <div className="admin-filter-bar__actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={() => void downloadCustomersCsv()}
+                    >
+                      CSV покупателей
+                    </button>
                     <button
                       type="button"
                       className="admin-icon-btn"
@@ -2598,24 +2603,25 @@ export default function AdminDashboard() {
                     >
                       <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-compact"
-                      onClick={() => void downloadCustomersCsv()}
-                    >
-                      CSV покупателей
-                    </button>
                   </div>
                 </div>
                 <div className="admin-filter-bar__grid">
-                  <label className="admin-filter-field">
+                  <label
+                    className={`admin-filter-field admin-filter-field--wide${
+                      ordersData?.truncated && orderEventKindFilter === "all" ? " admin-filter-field--hero" : ""
+                    }`}
+                  >
                     <span className="admin-filter-label">Событие</span>
                     <AdminSelect
                       value={orderEventKindFilter}
                       onChange={setOrderEventKindFilter}
                       aria-label="Фильтр по событию"
                       options={[
-                        { value: "all", label: "Все события" },
+                        {
+                          value: "all",
+                          label:
+                            ordersData?.truncated ? "Все события — начните отсюда" : "Все события",
+                        },
                         ...orderEventKindOptions.map((kind) => ({
                           value: kind,
                           label: slotSalesChannelLabel(kind),
@@ -2623,62 +2629,87 @@ export default function AdminDashboard() {
                       ]}
                     />
                   </label>
-                  <label className="admin-filter-field">
-                    <span className="admin-filter-label">Дата сеанса</span>
-                    <AdminSelect
-                      value={orderEventDateFilter}
-                      onChange={setOrderEventDateFilter}
-                      aria-label="Фильтр по дате сеанса"
-                      options={[
-                        { value: "all", label: "Все даты" },
-                        ...orderEventDateOptions.map((dateKey) => ({
-                          value: dateKey,
-                          label: formatDateKeyShort(dateKey),
-                        })),
-                      ]}
-                    />
-                  </label>
-                  <label className="admin-filter-field">
-                    <span className="admin-filter-label">Оплата</span>
-                    <AdminSelect
-                      value={orderPayFilter}
-                      onChange={(v) => setOrderPayFilter(v as OrderPayFilter)}
-                      aria-label="Фильтр по оплате"
-                      searchable={false}
-                      options={[
-                        { value: "all", label: "Все активные", hint: "PAID, PENDING, REFUNDED" },
-                        { value: "paid", label: "Только PAID" },
-                        { value: "pending", label: "Только PENDING" },
-                        { value: "refunded", label: "Только возвращённые" },
-                        { value: "failed", label: "Неудачные", hint: "FAILED, CANCELLED" },
-                      ]}
-                    />
-                  </label>
-                  <label className="admin-filter-field">
+                  <div className="admin-filter-bar__row">
+                    <label className="admin-filter-field">
+                      <span className="admin-filter-label">Дата сеанса</span>
+                      <AdminSelect
+                        value={orderEventDateFilter}
+                        onChange={setOrderEventDateFilter}
+                        aria-label="Фильтр по дате сеанса"
+                        options={[
+                          { value: "all", label: "Все даты" },
+                          ...orderEventDateOptions.map((dateKey) => ({
+                            value: dateKey,
+                            label: formatDateKeyShort(dateKey),
+                          })),
+                        ]}
+                      />
+                    </label>
+                    <div className="admin-filter-field admin-filter-field--grow">
+                      <span className="admin-filter-label">Оплата</span>
+                      <div className="admin-seg" role="group" aria-label="Фильтр по оплате">
+                        {(
+                          [
+                            ["all", "Активные"],
+                            ["paid", "PAID"],
+                            ["pending", "PENDING"],
+                            ["refunded", "Возврат"],
+                            ["failed", "Сбой"],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={orderPayFilter === value}
+                            onClick={() => setOrderPayFilter(value)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="admin-filter-field">
                     <span className="admin-filter-label">Проход</span>
-                    <AdminSelect
-                      value={orderVisitFilter}
-                      onChange={(v) => setOrderVisitFilter(v as OrderVisitFilter)}
+                    <div
+                      className="admin-seg"
+                      role="group"
                       aria-label="Фильтр по проходу"
-                      searchable={false}
-                      disabled={
-                        orderPayFilter === "pending" ||
-                        orderPayFilter === "refunded" ||
-                        orderPayFilter === "failed"
+                      title={
+                        orderPayFilter === "pending" ? "У PENDING ещё нет погашенных билетов"
+                        : orderPayFilter === "refunded" ? "У возвращённых заказов проход не учитывается"
+                        : orderPayFilter === "failed" ? "Для FAILED и CANCELLED проход не применяется"
+                        : undefined
                       }
-                      options={[
-                        { value: "all", label: "Все" },
-                        { value: "visited", label: "Прошёл" },
-                        { value: "not_visited", label: "Не прошёл" },
-                        { value: "partial", label: "Частично" },
-                        { value: "not_full", label: "Не полностью" },
-                      ]}
-                    />
-                  </label>
+                    >
+                      {(
+                        [
+                          ["all", "Все"],
+                          ["visited", "Прошёл"],
+                          ["not_visited", "Не прошёл"],
+                          ["partial", "Частично"],
+                          ["not_full", "Не полностью"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={orderVisitFilter === value}
+                          disabled={
+                            orderPayFilter === "pending" ||
+                            orderPayFilter === "refunded" ||
+                            orderPayFilter === "failed"
+                          }
+                          onClick={() => setOrderVisitFilter(value)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
           {!ordersData ? (
             <div className="admin-empty admin-empty--compact">Загрузка…</div>
           ) : ordersListPool.length === 0 ? (

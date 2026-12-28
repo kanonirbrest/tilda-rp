@@ -75,7 +75,7 @@ export function AdminSelect({
             <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
           </button>
         </Popover.Trigger>
-        <Popover.Portal>
+        <Popover.Portal container={typeof document !== "undefined" ? document.querySelector<HTMLElement>(".admin-root") ?? undefined : undefined}>
           <Popover.Content
             className="admin-pop admin-pop--menu"
             align="start"
