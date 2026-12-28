@@ -37,6 +37,7 @@ type DateFieldProps = {
   todayAction?: boolean;
   /** Квадратный календарь сразу, без выпадашки. */
   inline?: boolean;
+  compact?: boolean;
   "aria-label"?: string;
 };
 
@@ -52,6 +53,7 @@ export function AdminDateField({
   sessionDates,
   todayAction,
   inline,
+  compact,
   "aria-label": ariaLabel,
 }: DateFieldProps) {
   const autoId = useId();
@@ -89,7 +91,14 @@ export function AdminDateField({
       }}
       modifiers={modifiers}
       modifiersClassNames={modifiers ? { session: "admin-cal-day--session" } : undefined}
-      formatters={calFormatters}
+      formatters={
+        compact ?
+          {
+            formatCaption: (month: Date) =>
+              month.toLocaleDateString("ru-RU", { month: "short", year: "numeric" }).replace(/\s*г\.?$/, ""),
+          }
+        : calFormatters
+      }
     />
   );
 
@@ -111,7 +120,11 @@ export function AdminDateField({
     <div className={`admin-date-field${inline ? " admin-date-field--inline" : ""}`}>
       {name ? <input type="hidden" id={fieldId} name={name} value={current} required={required} /> : null}
       {inline ? (
-        <div className="admin-date-cal admin-date-cal--rdp" role="group" aria-label={ariaLabel ?? placeholder}>
+        <div
+          className={`admin-date-cal admin-date-cal--rdp${compact ? " admin-date-cal--compact" : ""}`}
+          role="group"
+          aria-label={ariaLabel ?? placeholder}
+        >
           {picker}
           {todayBtn}
         </div>

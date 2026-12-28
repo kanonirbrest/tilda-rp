@@ -1624,11 +1624,68 @@
   color: var(--admin-muted);
 }
 
-.admin-root .admin-filter-bar--schedule {
+.admin-root .admin-filter-bar--schedule,
+.admin-root .admin-filter-bar--stats {
   display: flex;
   flex-direction: column;
   grid-template-columns: none;
-  gap: 0.7rem;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem 0.7rem;
+}
+
+.admin-root .admin-stats-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem 0.7rem;
+  min-width: 0;
+}
+
+.admin-root .admin-stats-layout .admin-date-field--inline,
+.admin-root .admin-stats-layout .admin-date-cal {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.admin-root .admin-stats-layout__side {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 0.35rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.admin-root .admin-filter-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.admin-root .admin-filter-line .admin-select,
+.admin-root .admin-filter-line .admin-combo {
+  flex: 1 1 9rem;
+  min-width: 0;
+  width: auto;
+}
+
+.admin-root .admin-today-btn {
+  height: 1.7rem;
+  padding: 0 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-bg);
+  color: var(--admin-accent);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-root .admin-today-btn:hover {
+  border-color: rgba(196, 163, 90, 0.45);
 }
 
 .admin-root .admin-schedule-layout {
@@ -1647,7 +1704,8 @@
 .admin-root .admin-schedule-layout__side {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  justify-content: flex-start;
+  gap: 0.4rem;
   flex: 1 1 16rem;
   min-width: 0;
 }
@@ -1747,6 +1805,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-schedule-layout,
+  .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-stats-layout,
   .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-filter-bar__mode,
   .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-filter-bar__grid {
     display: none;
@@ -1757,7 +1816,8 @@
     gap: 0.45rem;
   }
 
-  .admin-root .admin-filter-bar--schedule.admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) {
+  .admin-root .admin-filter-bar--schedule.admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])),
+  .admin-root .admin-filter-bar--stats.admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) {
     gap: 0;
   }
 
@@ -1937,7 +1997,8 @@
     grid-template-columns: 1fr;
   }
 
-  .admin-root .admin-schedule-layout {
+  .admin-root .admin-schedule-layout,
+  .admin-root .admin-stats-layout {
     flex-direction: column;
   }
 
@@ -2453,6 +2514,36 @@
 
 .admin-date-cal--rdp .admin-pop__footer-btn {
   margin-top: 0.15rem;
+}
+
+.admin-root .admin-date-cal--compact {
+  padding: 0.35rem 0.4rem 0.3rem;
+}
+
+.admin-root .admin-date-cal--compact .rdp-root {
+  --rdp-day-height: 22px;
+  --rdp-day-width: 22px;
+  --rdp-day_button-height: 20px;
+  --rdp-day_button-width: 20px;
+  --rdp-day_button-border-radius: 5px;
+  --rdp-nav_button-height: 1.35rem;
+  --rdp-nav_button-width: 1.35rem;
+  --rdp-nav-height: 1.55rem;
+  font-size: 0.72rem;
+}
+
+.admin-root .admin-date-cal--compact .rdp-month_caption {
+  font-size: 0.72rem;
+}
+
+.admin-root .admin-date-cal--compact .rdp-weekday {
+  font-size: 0.58rem;
+}
+
+.admin-root .admin-date-cal--compact .admin-pop__footer-btn {
+  min-height: 1.45rem;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
 }
 
 .admin-cal-day--session:not(.rdp-selected) .rdp-day_button {

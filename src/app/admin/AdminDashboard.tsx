@@ -2825,6 +2825,7 @@ export default function AdminDashboard() {
             <div className="admin-schedule-layout">
               <AdminDateField
                 inline
+                compact
                 value={selectedDate}
                 onChange={setSelectedDate}
                 sessionDates={scheduleDateOptions}
@@ -2997,77 +2998,79 @@ export default function AdminDashboard() {
           id={tab === "stats" ? "tab-stats" : "tab-stats-sessions"}
           aria-label={tab === "stats" ? "Статистика за период" : "Статистика по сеансам"}
         >
-          <div className="admin-filter-bar admin-filter-bar--hoverfold">
-            <aside className="admin-filter-bar__mode">
-              <p className="admin-filter-bar__kicker">Считать продажи</p>
-              <div className="admin-filter-mode" role="group" aria-label="Считать продажи">
-                <button
-                  type="button"
-                  aria-pressed={statsDateBy === "purchase"}
-                  onClick={() => {
-                    setStatsDateBy("purchase");
-                    if (statsPeriod === "storefront") setStatsPeriod("week");
-                  }}
-                >
-                  По дате покупки
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={statsDateBy === "slot"}
-                  onClick={() => setStatsDateBy("slot")}
-                >
-                  По дате сеанса
-                </button>
-              </div>
-              <p className="admin-filter-bar__mode-hint">
-                {statsDateBy === "purchase" ?
-                  "Продажи — по дате оплаты. Проход на входе по-прежнему по дате сеанса."
-                : "Продажи и проход — по дате сеанса."}
+          <div className="admin-filter-bar admin-filter-bar--stats admin-filter-bar--hoverfold">
+            <div className="admin-filter-bar__top">
+              <p className="admin-filter-bar__status">
+                {checkInStats && salesStats ?
+                  [
+                    "Обновление каждые 20 с",
+                    checkInStats.timezone,
+                    statsQueryRange ?
+                      formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)
+                    : null,
+                    statsKindFilter === "all" ? null : slotSalesChannelLabel(statsKindFilter),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : statsPeriod === "storefront" && statsKindFilter === "all" ?
+                  "Выберите витрину в фильтре «Событие»"
+                : statsPeriod === "storefront" && slotsData && !statsQueryRange ?
+                  "Нет сеансов у выбранной витрины"
+                : "Загрузка…"}
               </p>
-            </aside>
-
-            <div className="admin-filter-bar__main">
-              <div className="admin-filter-bar__top">
-                <p className="admin-filter-bar__status">
-                  {checkInStats && salesStats ?
-                    [
-                      "Обновление каждые 20 с",
-                      checkInStats.timezone,
-                      statsQueryRange ?
-                        formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)
-                      : null,
-                      statsKindFilter === "all" ? null : slotSalesChannelLabel(statsKindFilter),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : statsPeriod === "storefront" && statsKindFilter === "all" ?
-                    "Выберите витрину в фильтре «Событие»"
-                  : statsPeriod === "storefront" && slotsData && !statsQueryRange ?
-                    "Нет сеансов у выбранной витрины"
-                  : "Загрузка…"}
-                </p>
-                <div className="admin-filter-bar__actions">
-                  {statsViewKind && storefrontPageHref(statsViewKind) ? (
-                    <StorefrontPageLink kind={statsViewKind} className="admin-filter-link">
-                      Витрина
-                    </StorefrontPageLink>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="admin-icon-btn"
-                    onClick={() => void loadDayStats()}
-                    disabled={statsLoading}
-                    aria-label="Обновить"
-                  >
-                    <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
-                  </button>
-                  <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
-                </div>
+              <div className="admin-filter-bar__actions">
+                {statsViewKind && storefrontPageHref(statsViewKind) ? (
+                  <StorefrontPageLink kind={statsViewKind} className="admin-filter-link">
+                    Витрина
+                  </StorefrontPageLink>
+                ) : null}
+                <button
+                  type="button"
+                  className="admin-icon-btn"
+                  onClick={() => void loadDayStats()}
+                  disabled={statsLoading}
+                  aria-label="Обновить"
+                >
+                  <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
+                </button>
+                <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
               </div>
+            </div>
 
-              <div className="admin-filter-bar__grid">
-                <div className="admin-filter-field admin-filter-field--wide">
-                  <span className="admin-filter-label">Период</span>
+            <div className="admin-stats-layout">
+              {statsPeriod === "day" ? (
+                <AdminDateField
+                  inline
+                  compact
+                  value={selectedDate}
+                  onChange={setSelectedDate}
+                  sessionDates={statsDateBy === "slot" ? statsDateOptions : undefined}
+                  aria-label={statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
+                />
+              ) : null}
+              <div className="admin-stats-layout__side">
+                <div className="admin-filter-line">
+                  <div className="admin-seg" role="group" aria-label="Считать продажи">
+                    <button
+                      type="button"
+                      aria-pressed={statsDateBy === "purchase"}
+                      title="Продажи по дате оплаты"
+                      onClick={() => {
+                        setStatsDateBy("purchase");
+                        if (statsPeriod === "storefront") setStatsPeriod("week");
+                      }}
+                    >
+                      Покупка
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={statsDateBy === "slot"}
+                      title="Продажи и проход по дате сеанса"
+                      onClick={() => setStatsDateBy("slot")}
+                    >
+                      Сеанс
+                    </button>
+                  </div>
                   <div className="admin-seg" role="group" aria-label="Период">
                     <button
                       type="button"
@@ -3098,7 +3101,7 @@ export default function AdminDashboard() {
                           setStatsSlotId("");
                         }}
                       >
-                        Вся витрина
+                        Витрина
                       </button>
                     ) : null}
                     <button
@@ -3113,58 +3116,7 @@ export default function AdminDashboard() {
                     </button>
                   </div>
                 </div>
-
-                {statsPeriod === "day" ? (
-                  <div className="admin-filter-field admin-filter-field--dates">
-                    <span className="admin-filter-label">
-                      {statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
-                    </span>
-                    <AdminDateField
-                      inline
-                      value={selectedDate}
-                      onChange={setSelectedDate}
-                      sessionDates={statsDateBy === "slot" ? statsDateOptions : undefined}
-                      todayAction
-                      aria-label={statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
-                    />
-                  </div>
-                ) : statsPeriod === "custom" ? (
-                  <div className="admin-filter-field admin-filter-field--dates">
-                    <span className="admin-filter-label">Диапазон дат</span>
-                    <div className="admin-filter-date-row">
-                      <AdminDateRangeField
-                        from={statsFrom}
-                        to={statsTo}
-                        onChange={(nextFrom, nextTo) => {
-                          setStatsFrom(nextFrom);
-                          setStatsTo(nextTo);
-                        }}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="admin-filter-field admin-filter-field--dates">
-                    <span className="admin-filter-label">
-                      {statsPeriod === "week" ? "Последние 7 дней" : "Дни витрины"}
-                    </span>
-                    <p className="admin-filter-note">
-                      {statsPeriod === "week" ?
-                        statsQueryRange ?
-                          `${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}, включая сегодня`
-                        : "—"
-                      : statsKindFilter === "all" ?
-                        "Сначала выберите событие — отчёт покроет все его сеансы"
-                      : statsQueryRange ?
-                        `${slotSalesChannelLabel(statsKindFilter)} · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}`
-                      : slotsData ?
-                        `У «${slotSalesChannelLabel(statsKindFilter)}» пока нет сеансов`
-                      : "Загрузка сеансов…"}
-                    </p>
-                  </div>
-                )}
-
-                <label className="admin-filter-field">
-                  <span className="admin-filter-label">Событие</span>
+                <div className="admin-filter-line">
                   <AdminSelect
                     value={statsKindFilter}
                     onChange={(v) => {
@@ -3180,10 +3132,6 @@ export default function AdminDashboard() {
                       })),
                     ]}
                   />
-                </label>
-
-                <label className="admin-filter-field">
-                  <span className="admin-filter-label">Сеанс</span>
                   <AdminSelect
                     value={statsSlotId}
                     onChange={setStatsSlotId}
@@ -3201,10 +3149,8 @@ export default function AdminDashboard() {
                       })),
                     ]}
                   />
-                </label>
-
-                <div className="admin-filter-field">
-                  <span className="admin-filter-label">Проход на входе</span>
+                </div>
+                <div className="admin-filter-line">
                   <div className="admin-seg" role="group" aria-label="Проход на входе">
                     <button
                       type="button"
@@ -3228,7 +3174,43 @@ export default function AdminDashboard() {
                       Не прошёл
                     </button>
                   </div>
+                  {statsPeriod === "day" ? (
+                    <button
+                      type="button"
+                      className="admin-today-btn"
+                      onClick={() => setSelectedDate(todayDateKey())}
+                    >
+                      Сегодня
+                    </button>
+                  ) : null}
                 </div>
+                {statsPeriod === "custom" ? (
+                  <div className="admin-filter-line">
+                    <AdminDateRangeField
+                      from={statsFrom}
+                      to={statsTo}
+                      onChange={(nextFrom, nextTo) => {
+                        setStatsFrom(nextFrom);
+                        setStatsTo(nextTo);
+                      }}
+                    />
+                  </div>
+                ) : null}
+                {statsPeriod === "week" || statsPeriod === "storefront" ? (
+                  <p className="admin-filter-note">
+                    {statsPeriod === "week" ?
+                      statsQueryRange ?
+                        `${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}, включая сегодня`
+                      : "—"
+                    : statsKindFilter === "all" ?
+                      "Сначала выберите событие — отчёт покроет все его сеансы"
+                    : statsQueryRange ?
+                      `${slotSalesChannelLabel(statsKindFilter)} · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}`
+                    : slotsData ?
+                      `У «${slotSalesChannelLabel(statsKindFilter)}» пока нет сеансов`
+                    : "Загрузка сеансов…"}
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>

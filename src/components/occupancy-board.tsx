@@ -235,6 +235,7 @@ export function OccupancyBoard({
           {data && data.days.length > 0 && selectedDate ? (
             <AdminDateField
               inline
+              compact
               value={selectedDate}
               onChange={onSelectDate}
               sessionDates={data.days}
