@@ -1436,6 +1436,7 @@ export default function AdminDashboard() {
   const [scheduleKindFilter, setScheduleKindFilter] = useState<ScheduleKindFilter>("all");
   const [statsVisitFilter, setStatsVisitFilter] = useState<CheckInStatsStatus>("all");
   const [statsKindFilter, setStatsKindFilter] = useState<ScheduleKindFilter>("all");
+  const [statsDateBy, setStatsDateBy] = useState<"slot" | "purchase">("slot");
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("day");
   const [statsFrom, setStatsFrom] = useState(() => shiftDateKey(todayDateKey(), -6));
   const [statsTo, setStatsTo] = useState(todayDateKey);
@@ -1637,9 +1638,11 @@ export default function AdminDashboard() {
       if (statsSlotId) baseQ.set("slotId", statsSlotId);
       const checkInQ = new URLSearchParams(baseQ);
       checkInQ.set("status", statsVisitFilter);
+      const salesQ = new URLSearchParams(baseQ);
+      if (statsDateBy === "purchase") salesQ.set("dateBy", "purchase");
       const [checkIn, sales] = await Promise.all([
         apiFetch<CheckInStatsResponse>(`/api/admin/stats/check-in?${checkInQ}`),
-        apiFetch<SalesStatsResponse>(`/api/admin/stats/sales?${baseQ}`),
+        apiFetch<SalesStatsResponse>(`/api/admin/stats/sales?${salesQ}`),
       ]);
       setCheckInStats(checkIn);
       setSalesStats(sales);
@@ -1650,7 +1653,7 @@ export default function AdminDashboard() {
     } finally {
       setStatsLoading(false);
     }
-  }, [statsQueryRange, statsKindFilter, statsSlotId, statsVisitFilter]);
+  }, [statsQueryRange, statsKindFilter, statsSlotId, statsVisitFilter, statsDateBy]);
 
   const statsViewKind = useMemo(() => {
     if (statsSlotId && slotsData) {
@@ -2382,14 +2385,18 @@ export default function AdminDashboard() {
     return slotsForSelectedDate.filter((s) => s.kind === scheduleKindFilter);
   }, [slotsForSelectedDate, scheduleKindFilter]);
 
-  /** Сеансы выбранного периода, относящиеся к выбранному событию. */
+  /** Сеансы выбранного периода (или все сеансы события в режиме «по дате покупки»). */
   const statsSlotOptions = useMemo(() => {
     if (!slotsData || !statsQueryRange) return [];
     return slotsData.slots
-      .filter((s) => s.dateKey >= statsQueryRange.from && s.dateKey <= statsQueryRange.to)
+      .filter(
+        (s) =>
+          statsDateBy === "purchase" ||
+          (s.dateKey >= statsQueryRange.from && s.dateKey <= statsQueryRange.to),
+      )
       .filter((s) => statsKindFilter === "all" || s.kind === statsKindFilter)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [slotsData, statsQueryRange, statsKindFilter]);
+  }, [slotsData, statsQueryRange, statsKindFilter, statsDateBy]);
 
   useEffect(() => {
     if (!statsSlotId || !slotsData) return;
@@ -2440,6 +2447,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (
       (tab !== "stats" && tab !== "stats-sessions") ||
+      statsDateBy === "purchase" ||
       statsPeriod !== "day" ||
       statsKindFilter === "all" ||
       statsDateOptions.length === 0
@@ -2450,7 +2458,7 @@ export default function AdminDashboard() {
     const today = todayDateKey();
     const upcoming = statsDateOptions.find((d) => d >= today);
     setSelectedDate(upcoming ?? statsDateOptions[statsDateOptions.length - 1]!);
-  }, [tab, statsPeriod, statsKindFilter, statsDateOptions, selectedDate]);
+  }, [tab, statsDateBy, statsPeriod, statsKindFilter, statsDateOptions, selectedDate]);
 
   const deleteSlotsForSelectedDate = useCallback(async () => {
     if (!slotsData) return;
@@ -3192,10 +3200,31 @@ export default function AdminDashboard() {
               )}
             </div>
             <p className="admin-hint admin-hint--inline">
-              Продажи по типам билета и проход на входе за день, последние 7 дней, все дни выбранной
-              витрины или свой период. Считается по дате сеанса.
+              {statsDateBy === "purchase" ?
+                "Продажи по типам билета за выбранный период по дате покупки (оплаты) заказа. Проход на входе считается по дате сеанса."
+              : "Продажи по типам билета и проход на входе за день, последние 7 дней, все дни выбранной витрины или свой период. Считается по дате сеанса."}
             </p>
             <div className="admin-field admin-field--dateblock">
+              <span className="admin-field-caption">Считать продажи</span>
+              <div className="admin-date-chips admin-date-chips--flush">
+                <button
+                  type="button"
+                  className={`admin-chip ${statsDateBy === "slot" ? "admin-chip--on" : ""}`}
+                  onClick={() => setStatsDateBy("slot")}
+                >
+                  По дате сеанса
+                </button>
+                <button
+                  type="button"
+                  className={`admin-chip ${statsDateBy === "purchase" ? "admin-chip--on" : ""}`}
+                  onClick={() => {
+                    setStatsDateBy("purchase");
+                    if (statsPeriod === "storefront") setStatsPeriod("week");
+                  }}
+                >
+                  По дате покупки
+                </button>
+              </div>
               <span className="admin-field-caption">Период</span>
               <div className="admin-date-chips admin-date-chips--flush">
                 <button
@@ -3218,16 +3247,18 @@ export default function AdminDashboard() {
                 >
                   7 дней
                 </button>
-                <button
-                  type="button"
-                  className={`admin-chip ${statsPeriod === "storefront" ? "admin-chip--on" : ""}`}
-                  onClick={() => {
-                    setStatsPeriod("storefront");
-                    setStatsSlotId("");
-                  }}
-                >
-                  Все дни витрины
-                </button>
+                {statsDateBy === "slot" ? (
+                  <button
+                    type="button"
+                    className={`admin-chip ${statsPeriod === "storefront" ? "admin-chip--on" : ""}`}
+                    onClick={() => {
+                      setStatsPeriod("storefront");
+                      setStatsSlotId("");
+                    }}
+                  >
+                    Все дни витрины
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={`admin-chip ${statsPeriod === "custom" ? "admin-chip--on" : ""}`}
@@ -3242,7 +3273,7 @@ export default function AdminDashboard() {
               {statsPeriod === "day" ? (
                 <>
                   <label htmlFor="stats-date" className="admin-period-day-label">
-                    Дата сеансов
+                    {statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
                   </label>
                   <div className="admin-date-row">
                     <input
@@ -3260,7 +3291,7 @@ export default function AdminDashboard() {
                       Сегодня
                     </button>
                   </div>
-                  {statsDateOptions.length > 0 ? (
+                  {statsDateBy === "slot" && statsDateOptions.length > 0 ? (
                     <AdminDateChips
                       dates={statsDateOptions}
                       selectedDate={selectedDate}

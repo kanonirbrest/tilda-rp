@@ -24,7 +24,16 @@ export async function GET(req: Request) {
 
   const slotId = url.searchParams.get("slotId")?.trim() || null;
   const slotKind = parseOptionalSlotKind(url.searchParams.get("kind"));
-  const result = await querySalesStats({ dateYmd: date, fromYmd: from, toYmd: to, slotId, slotKind });
+  const dateByParam = url.searchParams.get("dateBy")?.trim().toLowerCase();
+  const dateBy = dateByParam === "purchase" ? "purchase" : "slot";
+  const result = await querySalesStats({
+    dateYmd: date,
+    fromYmd: from,
+    toYmd: to,
+    slotId,
+    slotKind,
+    dateBy,
+  });
   if ("error" in result) {
     const message =
       result.error === "RANGE_TOO_LONG" ? "Период не длиннее 366 дней" : "Некорректная дата";

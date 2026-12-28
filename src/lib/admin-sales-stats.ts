@@ -1,6 +1,10 @@
-import { type OrderStatus, type TicketSource, type TicketTier } from "@prisma/client";
+import { type OrderStatus, type Prisma, type TicketSource, type TicketTier } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { reportTicketsWhereForDay } from "@/lib/admin-day-ticket-filter";
+import {
+  orderPurchaseDateWhere,
+  reportTicketsWhereForDay,
+  reportTicketsWhereForPurchasePeriod,
+} from "@/lib/admin-day-ticket-filter";
 import { dateKeyInTz, getExhibitionTimezone, timeKeyInTz, wallDaysUtcRange } from "@/lib/exhibition-time";
 import {
   DOM_ROZHDESTVA_SALES_CATALOG,
@@ -78,12 +82,15 @@ export type SalesRevenue = {
   netCents: number;
 };
 
+export type SalesStatsDateBy = "slot" | "purchase";
+
 export type SalesStatsResult = {
   timezone: string;
   /** Начало периода. Совпадает с dateFrom. */
   date: string;
   dateFrom: string;
   dateTo: string;
+  dateBy: SalesStatsDateBy;
   slotId: string | null;
   slotKind: string | null;
   sold: TierSoldCounts;
@@ -178,6 +185,8 @@ export async function querySalesStats(params: {
   toYmd?: string | null;
   slotId?: string | null;
   slotKind?: string | null;
+  /** Фильтр периода: по дате сеанса (по умолчанию) или по дате покупки заказа. */
+  dateBy?: SalesStatsDateBy;
 }): Promise<SalesStatsResult | { error: "INVALID_DATE" | "RANGE_TOO_LONG" }> {
   const tz = getExhibitionTimezone();
   const fromYmd = params.fromYmd?.trim() || params.dateYmd?.trim() || "";
@@ -188,20 +197,57 @@ export async function querySalesStats(params: {
 
   const slotId = params.slotId?.trim() || null;
   const slotKind = params.slotKind?.trim() || null;
+  const dateBy: SalesStatsDateBy = params.dateBy === "purchase" ? "purchase" : "slot";
 
   const paidStatuses: OrderStatus[] = ["PAID", "REFUNDED"];
-  const orderWhere = {
-    status: { in: paidStatuses },
-    slot: {
-      startsAt: { gte: range.start, lte: range.end },
-      ...(slotKind ? { kind: slotKind } : {}),
-      ...(slotId ? { id: slotId } : {}),
-    },
-  };
+  const orderWhere: Prisma.OrderWhereInput =
+    dateBy === "purchase" ?
+      {
+        status: { in: paidStatuses },
+        ...orderPurchaseDateWhere(range),
+        ...(slotKind || slotId ?
+          {
+            slot: {
+              ...(slotKind ? { kind: slotKind } : {}),
+              ...(slotId ? { id: slotId } : {}),
+            },
+          }
+        : {}),
+      }
+    : {
+        status: { in: paidStatuses },
+        slot: {
+          startsAt: { gte: range.start, lte: range.end },
+          ...(slotKind ? { kind: slotKind } : {}),
+          ...(slotId ? { id: slotId } : {}),
+        },
+      };
+
+  const ticketsWhere =
+    dateBy === "purchase" ?
+      reportTicketsWhereForPurchasePeriod(range, slotId, slotKind)
+    : reportTicketsWhereForDay(range, slotId, slotKind);
+
+  const slotsPromise =
+    dateBy === "purchase" ?
+      slotId ?
+        prisma.slot.findMany({
+          where: { id: slotId, ...(slotKind ? { kind: slotKind } : {}) },
+          select: { capacity: true, kind: true },
+        })
+      : Promise.resolve([] as { capacity: number | null; kind: string }[])
+    : prisma.slot.findMany({
+        where: {
+          startsAt: { gte: range.start, lte: range.end },
+          ...(slotKind ? { kind: slotKind } : {}),
+          ...(slotId ? { id: slotId } : {}),
+        },
+        select: { capacity: true, kind: true },
+      });
 
   const [tickets, slots, paidOrders] = await Promise.all([
     prisma.ticket.findMany({
-      where: reportTicketsWhereForDay(range, slotId, slotKind),
+      where: ticketsWhere,
       select: {
         tier: true,
         source: true,
@@ -219,14 +265,7 @@ export async function querySalesStats(params: {
         },
       },
     }),
-    prisma.slot.findMany({
-      where: {
-        startsAt: { gte: range.start, lte: range.end },
-        ...(slotKind ? { kind: slotKind } : {}),
-        ...(slotId ? { id: slotId } : {}),
-      },
-      select: { capacity: true, kind: true },
-    }),
+    slotsPromise,
     prisma.order.findMany({
       where: orderWhere,
       select: {
@@ -252,10 +291,16 @@ export async function querySalesStats(params: {
   );
   const drCatalog =
     slotKind === DOM_ROZHDESTVA_SLOT_KIND ||
-    (slots.length > 0 && slots.every((slot) => slot.kind === DOM_ROZHDESTVA_SLOT_KIND));
+    (slots.length > 0 && slots.every((slot) => slot.kind === DOM_ROZHDESTVA_SLOT_KIND)) ||
+    (slots.length === 0 &&
+      tickets.length > 0 &&
+      tickets.every((ticket) => ticket.order?.slot.kind === DOM_ROZHDESTVA_SLOT_KIND));
   const gatsbyCatalog =
     isGatsbySlotKind(slotKind) ||
-    (slots.length > 0 && slots.every((slot) => isGatsbySlotKind(slot.kind)));
+    (slots.length > 0 && slots.every((slot) => isGatsbySlotKind(slot.kind))) ||
+    (slots.length === 0 &&
+      tickets.length > 0 &&
+      tickets.every((ticket) => isGatsbySlotKind(ticket.order?.slot.kind)));
 
   for (const t of tickets) {
     if (!t.order) continue;
@@ -432,6 +477,7 @@ export async function querySalesStats(params: {
     date: range.from,
     dateFrom: range.from,
     dateTo: range.to,
+    dateBy,
     slotId,
     slotKind,
     sold,

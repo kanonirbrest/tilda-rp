@@ -39,3 +39,41 @@ export function reportTicketsWhereForDay(
     },
   };
 }
+
+/**
+ * Диапазон даты покупки заказа: по paidAt (для оплаченных/возвращённых),
+ * а если paidAt нет (бронь PENDING или старый заказ) — по createdAt.
+ */
+export function orderPurchaseDateWhere(range: {
+  start: Date;
+  end: Date;
+}): Prisma.OrderWhereInput {
+  return {
+    OR: [
+      { paidAt: { gte: range.start, lte: range.end } },
+      { paidAt: null, createdAt: { gte: range.start, lte: range.end } },
+    ],
+  };
+}
+
+/** Билеты во всех статусах отчёта о продажах за период по дате покупки заказа. */
+export function reportTicketsWhereForPurchasePeriod(
+  range: { start: Date; end: Date },
+  slotId: string | null,
+  slotKind: string | null = null,
+): Prisma.TicketWhereInput {
+  return {
+    order: {
+      status: { in: ["PENDING", "PAID", "REFUNDED"] },
+      ...orderPurchaseDateWhere(range),
+      ...(slotKind || slotId ?
+        {
+          slot: {
+            ...(slotKind ? { kind: slotKind } : {}),
+            ...(slotId ? { id: slotId } : {}),
+          },
+        }
+      : {}),
+    },
+  };
+}
