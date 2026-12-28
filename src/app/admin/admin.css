@@ -1739,6 +1739,35 @@
   flex-wrap: wrap;
 }
 
+.admin-root .admin-filter-bar__fold {
+  flex: 0 0 auto;
+  color: var(--admin-muted);
+  transition: transform 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-schedule-layout,
+  .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-filter-bar__mode,
+  .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) .admin-filter-bar__grid {
+    display: none;
+  }
+
+  .admin-root .admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .admin-root .admin-filter-bar--schedule.admin-filter-bar--hoverfold:not(:hover):not(:focus-within):not(:has([data-state="open"])) {
+    gap: 0;
+  }
+
+  .admin-root .admin-filter-bar--hoverfold:hover .admin-filter-bar__fold,
+  .admin-root .admin-filter-bar--hoverfold:focus-within .admin-filter-bar__fold,
+  .admin-root .admin-filter-bar--hoverfold:has([data-state="open"]) .admin-filter-bar__fold {
+    transform: rotate(180deg);
+  }
+}
+
 .admin-root a.admin-filter-link {
   display: inline-flex;
   align-items: center;

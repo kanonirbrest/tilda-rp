@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, Plus, RefreshCw } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
 import { AdminDateField, AdminDateRangeField } from "@/components/admin/date-field";
 import { AdminSelect } from "@/components/admin/select";
@@ -2571,7 +2571,7 @@ export default function AdminDashboard() {
 
       {tab === "orders" ? (
         <section className="admin-panel admin-panel--tight" id="tab-orders" aria-label="Заявки">
-            <div className="admin-filter-bar admin-filter-bar--orders">
+            <div className="admin-filter-bar admin-filter-bar--orders admin-filter-bar--hoverfold">
               <div className="admin-filter-bar__main">
                 {ordersData?.truncated ? (
                   <p className="admin-filter-warn" role="status">
@@ -2602,6 +2602,7 @@ export default function AdminDashboard() {
                     >
                       <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                     </button>
+                    <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
                   </div>
                 </div>
                 <div className="admin-filter-bar__grid">
@@ -2777,7 +2778,7 @@ export default function AdminDashboard() {
 
       {tab === "schedule" ? (
         <section className="admin-panel admin-panel--tight" id="tab-schedule" aria-label="Сеансы по дате">
-          <div className="admin-filter-bar admin-filter-bar--schedule">
+          <div className="admin-filter-bar admin-filter-bar--schedule admin-filter-bar--hoverfold">
             <div className="admin-filter-bar__top">
               <div className="admin-filter-bar__intro">
                 <p className="admin-filter-bar__kicker">Мероприятие</p>
@@ -2817,6 +2818,7 @@ export default function AdminDashboard() {
                 >
                   <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                 </button>
+                <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
               </div>
             </div>
 
@@ -2860,7 +2862,7 @@ export default function AdminDashboard() {
                 <div className="admin-schedule-ops">
                   <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
                     <Plus size={15} strokeWidth={2} aria-hidden />
-                    Один сеанс
+                    Новый сеанс
                   </button>
                   <button
                     type="button"
@@ -2868,11 +2870,11 @@ export default function AdminDashboard() {
                     onClick={() => setModal({ type: "slot-bulk" })}
                     disabled={!slotsData}
                   >
-                    + Группа
+                    Сеансы на день
                   </button>
                   <AdminActionMenu
                     triggerClassName="btn btn-secondary btn-compact"
-                    label="Создать"
+                    label="Мероприятие"
                     items={[
                       { type: "item", label: "Night of Museums", onSelect: () => setModal({ type: "slot-night" }) },
                       { type: "item", label: "Белые ночи 18+", onSelect: () => setModal({ type: "slot-belye-nochi" }) },
@@ -2880,7 +2882,7 @@ export default function AdminDashboard() {
                   />
                   <AdminActionMenu
                     triggerClassName="btn btn-secondary btn-compact"
-                    label="Места"
+                    label="Схема мест"
                     items={[
                       { type: "item", label: "Сады 20 окт", onSelect: () => void openGardensSales("2026-10-20", "20:00") },
                       { type: "item", label: "Сады 7 ноя", onSelect: () => void openGardensSales("2026-11-07", "21:00") },
@@ -2895,7 +2897,7 @@ export default function AdminDashboard() {
                   />
                   <AdminActionMenu
                     triggerClassName="btn btn-secondary btn-compact"
-                    label="Пригласительные"
+                    label="Пригласительные билеты"
                     items={[
                       { type: "item", label: "Вивальди 13 окт", onSelect: () => void openVivaldiHall("2026-10-13", "invite") },
                       { type: "item", label: "Вивальди 26 окт", onSelect: () => void openVivaldiHall("2026-10-26", "invite") },
@@ -2908,7 +2910,7 @@ export default function AdminDashboard() {
                   />
                   <AdminActionMenu
                     triggerClassName="btn btn-secondary btn-compact"
-                    label="Витрина"
+                    label="Страница продажи"
                     items={ADMIN_TICKET_STOREFRONTS.map((item) => ({
                       type: "link" as const,
                       href: item.href,
@@ -2922,7 +2924,7 @@ export default function AdminDashboard() {
                     title="Удаляются только слоты без заказов за выбранную дату"
                     onClick={() => void deleteSlotsForSelectedDate()}
                   >
-                    Удалить за дату
+                    Удалить сеансы за дату
                   </button>
                 </div>
               </div>
@@ -2995,7 +2997,7 @@ export default function AdminDashboard() {
           id={tab === "stats" ? "tab-stats" : "tab-stats-sessions"}
           aria-label={tab === "stats" ? "Статистика за период" : "Статистика по сеансам"}
         >
-          <div className="admin-filter-bar">
+          <div className="admin-filter-bar admin-filter-bar--hoverfold">
             <aside className="admin-filter-bar__mode">
               <p className="admin-filter-bar__kicker">Считать продажи</p>
               <div className="admin-filter-mode" role="group" aria-label="Считать продажи">
@@ -3059,6 +3061,7 @@ export default function AdminDashboard() {
                   >
                     <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                   </button>
+                  <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
                 </div>
               </div>
 
