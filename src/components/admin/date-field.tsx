@@ -6,7 +6,7 @@ import { Calendar, ChevronDown } from "lucide-react";
 import { DayPicker, type DateRange } from "react-day-picker";
 import { ru } from "react-day-picker/locale";
 import {
-  formatDateKeyShort,
+  formatDateKeyNumeric,
   formatDateRangeLabel,
   formatMonthCaption,
   parseYmd,
@@ -93,7 +93,7 @@ export function AdminDateField({
       modifiers={modifiers}
       modifiersClassNames={modifiers ? { session: "admin-cal-day--session" } : undefined}
       formatters={
-        compact ?
+        compact || !inline ?
           {
             formatCaption: (month: Date) =>
               month.toLocaleDateString("ru-RU", { month: "short", year: "numeric" }).replace(/\s*г\.?$/, ""),
@@ -134,14 +134,15 @@ export function AdminDateField({
           <Popover.Trigger asChild>
             <button
               type="button"
-              className="admin-combo"
+              className="admin-date-input"
               disabled={disabled}
               aria-label={ariaLabel ?? placeholder}
+              aria-haspopup="dialog"
+              aria-expanded={open}
               aria-controls={name ? undefined : fieldId}
             >
               <Calendar size={15} strokeWidth={1.75} aria-hidden />
-              <span className="admin-combo__value">{current ? formatDateKeyShort(current) : placeholder}</span>
-              <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+              <span>{current ? formatDateKeyNumeric(current) : placeholder}</span>
             </button>
           </Popover.Trigger>
           <Popover.Portal
@@ -152,8 +153,10 @@ export function AdminDateField({
             }
           >
             <Popover.Content className="admin-pop admin-pop--cal" align="start" sideOffset={6}>
-              {picker}
-              {todayBtn}
+              <div className="admin-date-cal admin-date-cal--rdp admin-date-cal--compact">
+                {picker}
+                {todayBtn}
+              </div>
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>

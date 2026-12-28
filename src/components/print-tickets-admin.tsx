@@ -2,7 +2,10 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
+import { AdminModalFrame } from "@/components/admin/modal";
+import { AdminPagination } from "@/components/admin/pagination";
 import { PRINT_TICKET_ISSUE_MAX } from "@/lib/print-ticket-token";
+
 type PrintTicketTier = "ADULT" | "CHILD";
 
 type PrintRow = {
@@ -76,6 +79,7 @@ function filenameFromDisposition(header: string | null, fallback: string): strin
 
 export function PrintTicketsAdmin() {
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
   const [count, setCount] = useState(50);
   const [tier, setTier] = useState<PrintTicketTier>("ADULT");
   const [testExport, setTestExport] = useState(false);
@@ -85,11 +89,33 @@ export function PrintTicketsAdmin() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [format, setFormat] = useState<"archive" | "pdf">("archive");
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [rangeArchiveBusy, setRangeArchiveBusy] = useState(false);
   const [lastRange, setLastRange] = useState<{ from: number; to: number } | null>(null);
 
   const busy = loading || archiveBusy || rangeArchiveBusy;
+  const pool = pools.find((p) => p.tier === tier);
+
+  function openCreate() {
+    setErr("");
+    setInfo("");
+    setTestExport(false);
+    setCreateOpen(true);
+  }
+
+  function closeCreate() {
+    if (busy) return;
+    setErr("");
+    setCreateOpen(false);
+  }
+
+  function onCreate(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    void (format === "archive" ? onIssueArchive() : onIssuePdf());
+  }
 
   const load = useCallback(async (query: string) => {
     setLoading(true);
@@ -120,8 +146,7 @@ export function PrintTicketsAdmin() {
     void load("");
   }, [load]);
 
-  async function onIssue(e: FormEvent) {
-    e.preventDefault();
+  async function onIssuePdf() {
     setErr("");
     setInfo("");
     setLoading(true);
@@ -156,6 +181,7 @@ export function PrintTicketsAdmin() {
             test: true,
           }),
         );
+        setCreateOpen(false);
         return;
       }
 
@@ -176,6 +202,7 @@ export function PrintTicketsAdmin() {
       const from = j.fromSerial ?? 0;
       const to = j.toSerial ?? 0;
       setLastRange({ from, to });
+      setCreateOpen(false);
       setInfo(
         issuedInfo({
           count: j.tickets?.length ?? count,
@@ -225,7 +252,7 @@ export function PrintTicketsAdmin() {
     }
   }
 
-  /** Создаёт новую пачку (как «Сгенерировать») и сразу скачивает ZIP с Excel + PNG QR. */
+  /** Создаёт новую пачку (из попапа «Создать архив») и сразу скачивает ZIP с Excel + PNG QR. */
   async function onIssueArchive() {
     setErr("");
     setInfo("");
@@ -252,7 +279,9 @@ export function PrintTicketsAdmin() {
           tier?: PrintTicketTier;
         };
         if (j.fromSerial != null && j.toSerial != null) {
+          // Билеты уже созданы: закрываем попап, чтобы повторный клик не выпустил вторую пачку.
           setLastRange({ from: j.fromSerial, to: j.toSerial });
+          setCreateOpen(false);
           await load(q);
         }
         throw new Error(j.message || "Не удалось создать архив");
@@ -272,6 +301,7 @@ export function PrintTicketsAdmin() {
         ),
       );
       if (!testFile && from && to) setLastRange({ from, to });
+      setCreateOpen(false);
       setInfo(
         issuedInfo({
           count: from && to ? to - from + 1 : count,
@@ -311,45 +341,9 @@ export function PrintTicketsAdmin() {
   return (
     <section className="admin-panel admin-panel--tight" aria-label="Печатные билеты">
       <div className="admin-panel-head admin-panel-head--tight">
-        <form className="admin-print-toolbar" onSubmit={(e) => void onIssue(e)}>
-          <label className="admin-field admin-field-narrow">
-            Количество
-            <input
-              type="number"
-              min={1}
-              max={PRINT_TICKET_ISSUE_MAX}
-              value={count}
-              onChange={(e) => setCount(Number.parseInt(e.target.value, 10) || 1)}
-            />
-          </label>
-          <label className="admin-field">
-            Тип
-            <select
-              value={tier}
-              onChange={(e) => setTier(e.target.value === "CHILD" ? "CHILD" : "ADULT")}
-            >
-              <option value="ADULT">Взрослый</option>
-              <option value="CHILD">Детский</option>
-            </select>
-          </label>
-          <label className="admin-check">
-            <input
-              type="checkbox"
-              checked={testExport}
-              onChange={(e) => setTestExport(e.target.checked)}
-            />
-            Тест
-          </label>
-          <button type="submit" className="btn btn-compact" disabled={busy}>
-            PDF
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-compact"
-            disabled={busy}
-            onClick={() => void onIssueArchive()}
-          >
-            {archiveBusy ? "Архив…" : "Архив"}
+        <div className="admin-print-toolbar">
+          <button type="button" className="btn btn-compact" disabled={busy} onClick={openCreate}>
+            Создать архив
           </button>
           {lastRange ? (
             <AdminActionMenu
@@ -371,14 +365,10 @@ export function PrintTicketsAdmin() {
               ]}
             />
           ) : null}
-        </form>
-        <p className="admin-hint admin-hint--inline">
-          PDF или архив (Excel + PNG) создают новые билеты. «Тест» только скачивает файл, номера не занимает.
-          Взрослые VB00001–VB05000, детские DB05001–DB10000.
-        </p>
+        </div>
       </div>
 
-      {err ? <div className="admin-alert admin-alert--err">{err}</div> : null}
+      {err && !createOpen ? <div className="admin-alert admin-alert--err">{err}</div> : null}
       {info ? <div className="admin-alert admin-alert--ok">{info}</div> : null}
 
       <form
@@ -413,8 +403,14 @@ export function PrintTicketsAdmin() {
       {rows.length === 0 ? (
         <div className="admin-empty admin-empty--compact">{loading ? "Загрузка…" : "Печатных билетов нет"}</div>
       ) : (
-        <div className="admin-slot-list" role="list">
-          {rows.map((row) => (
+        <>
+          <div className="admin-slot-list" role="list">
+            {(() => {
+              const pageSize = 30;
+              const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+              const safePage = Math.min(page, totalPages);
+              return rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+            })().map((row) => (
             <div key={row.id} className="admin-slot-row" role="listitem">
               <div className="admin-slot-row__time mono">{row.seriesCode ?? row.serialLabel}</div>
               <div className="admin-slot-row__main">
@@ -439,8 +435,78 @@ export function PrintTicketsAdmin() {
               ) : null}
             </div>
           ))}
-        </div>
+          </div>
+          <AdminPagination page={page} pageSize={30} total={rows.length} onPageChange={setPage} />
+        </>
       )}
+
+      {createOpen ? (
+        <AdminModalFrame title="Создать печатные билеты" onClose={closeCreate}>
+          <form className="admin-print-form" onSubmit={onCreate}>
+            <label className="admin-field">
+              Количество
+              <input
+                type="number"
+                min={1}
+                max={PRINT_TICKET_ISSUE_MAX}
+                value={count}
+                disabled={busy}
+                onChange={(e) => setCount(Number.parseInt(e.target.value, 10) || 1)}
+              />
+            </label>
+            <label className="admin-field">
+              Тип билета
+              <select
+                value={tier}
+                disabled={busy}
+                onChange={(e) => setTier(e.target.value === "CHILD" ? "CHILD" : "ADULT")}
+              >
+                <option value="ADULT">Взрослый (VB00001–VB05000)</option>
+                <option value="CHILD">Детский (DB05001–DB10000)</option>
+              </select>
+            </label>
+            <label className="admin-field">
+              Формат
+              <select
+                value={format}
+                disabled={busy}
+                onChange={(e) => setFormat(e.target.value === "pdf" ? "pdf" : "archive")}
+              >
+                <option value="archive">Архив: Excel и картинки QR</option>
+                <option value="pdf">PDF для печати</option>
+              </select>
+            </label>
+            <label className="admin-check">
+              <input
+                type="checkbox"
+                checked={testExport}
+                disabled={busy}
+                onChange={(e) => setTestExport(e.target.checked)}
+              />
+              Тестовый файл, билеты не создавать
+            </label>
+            <p className="admin-hint">
+              {testExport ?
+                "Скачается только образец. Номера останутся свободными, QR-коды работать не будут."
+              : `Будет создано новых билетов: ${count}${pool ? `, начиная с ${pool.nextSeriesCode}. Свободно номеров: ${pool.remaining}` : ""}.${
+                  format === "pdf" ? " PDF можно будет скачать на вкладке после создания." : ""
+                }`}
+            </p>
+            {err ? <div className="admin-alert admin-alert--err">{err}</div> : null}
+            <div className="admin-modal-actions">
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={closeCreate}>
+                Отмена
+              </button>
+              <button type="submit" className="btn" disabled={busy}>
+                {busy ? "Создаём…"
+                : testExport ? "Скачать тестовый файл"
+                : format === "archive" ? "Создать и скачать архив"
+                : "Создать билеты"}
+              </button>
+            </div>
+          </form>
+        </AdminModalFrame>
+      ) : null}
     </section>
   );
 }

@@ -23,6 +23,14 @@ export function formatDateKeyShort(dateKey: string): string {
   return dt.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 }
 
+/** Дата как в обычном пикере: 28.12.2026 */
+export function formatDateKeyNumeric(dateKey: string): string {
+  const dt = parseYmd(dateKey);
+  if (!dt) return dateKey;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(dt.getDate())}.${p(dt.getMonth() + 1)}.${dt.getFullYear()}`;
+}
+
 /** Подпись месяца без «г.» — «январь 2027». */
 export function formatMonthCaption(date: Date): string {
   const month = date.toLocaleDateString("ru-RU", { month: "long" });

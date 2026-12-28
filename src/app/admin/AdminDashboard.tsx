@@ -2,9 +2,11 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { BarChart3, Plus, RefreshCw } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
 import { AdminDateField, AdminDateRangeField } from "@/components/admin/date-field";
+import { AdminModalFrame } from "@/components/admin/modal";
+import { AdminPagination } from "@/components/admin/pagination";
 import { AdminSelect } from "@/components/admin/select";
 import { formatDateKeyShort, formatDateRangeLabel, todayDateKey } from "@/components/admin/date-utils";
 import { GardensSeatSalesEditor } from "@/components/gardens-seat-sales-editor";
@@ -13,6 +15,7 @@ import { HALL_EVENTS, hallEventByKind } from "@/lib/hall/events";
 import { isConcertSlotKind } from "@/lib/concert-seats";
 import { VivaldiSeatStaff } from "@/components/vivaldi-seat-staff";
 import { DomRozhdestvaInvite } from "@/components/dom-rozhdestva-invite";
+import { AdminOccupancy } from "@/components/admin-occupancy";
 import { PrintTicketsAdmin } from "@/components/print-tickets-admin";
 import {
   formatMinorUnits,
@@ -133,7 +136,8 @@ type OrdersResponse = {
   orders: OrderRow[];
 };
 
-type TabId = "orders" | "schedule" | "stats" | "stats-sessions" | "charts" | "promos" | "print";
+type TabId = "today" | "orders" | "schedule" | "report" | "occupancy" | "promos" | "print";
+type ReportView = "summary" | "sessions" | "charts";
 
 type CheckInStatsStatus = "all" | "checked_in" | "not_checked_in";
 
@@ -569,61 +573,6 @@ function writeStoredAdminSecret(secret: string): void {
   }
 }
 
-function AdminModalFrame({
-  title,
-  onClose,
-  children,
-  size = "default",
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-  size?: "default" | "wide";
-}) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (document.querySelector("[data-radix-popper-content-wrapper]")) return;
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      className="admin-modal-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className={`admin-modal${size === "wide" ? " admin-modal--wide" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="admin-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="admin-modal-head">
-          <h2 id="admin-modal-title" className="admin-modal-title">
-            {title}
-          </h2>
-          <button type="button" className="admin-modal-close" onClick={onClose} aria-label="Закрыть">
-            ×
-          </button>
-        </div>
-        <div className="admin-modal-body">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
     ...init,
@@ -742,7 +691,7 @@ function OrderCancelPendingPanel({
   async function onCancel() {
     const seats = orderSeatLabels(order);
     const seatsHint = seats.length > 0 ? `\nМеста: ${seats.join(", ")}.` : "";
-    if (!window.confirm(`Снять неоплаченную бронь и отменить заявку?${seatsHint}`)) return;
+    if (!window.confirm(`Снять неоплаченную бронь и отменить заказ?${seatsHint}`)) return;
     setErr("");
     setBusy(true);
     try {
@@ -763,7 +712,7 @@ function OrderCancelPendingPanel({
       <span className="admin-detail__k">Неоплаченная бронь</span>
       <div className="admin-detail__block">
         <p className="admin-hint admin-hint--tight">
-          Заявка в PENDING держит места на схеме. Можно снять бронь вручную — статус станет CANCELLED.
+          Заказ в PENDING держит места на схеме. Можно снять бронь вручную — статус станет CANCELLED.
         </p>
         {err ? (
           <p className="admin-alert admin-alert--err admin-hint--tight" style={{ marginTop: "0.5rem" }}>
@@ -1341,7 +1290,8 @@ export default function AdminDashboard() {
   const [loginErr, setLoginErr] = useState("");
   const [adminSecretInput, setAdminSecretInput] = useState("");
 
-  const [tab, setTab] = useState<TabId>("orders");
+  const [tab, setTab] = useState<TabId>("today");
+  const [reportView, setReportView] = useState<ReportView>("summary");
   const [modal, setModal] = useState<AdminModal>({ type: "none" });
   const [showInactive, setShowInactive] = useState(false);
   const [errMsg, setErrMsg] = useState("");
@@ -1350,14 +1300,14 @@ export default function AdminDashboard() {
   const [ordersData, setOrdersData] = useState<OrdersResponse | null>(null);
   const [orderPayFilter, setOrderPayFilter] = useState<OrderPayFilter>("all");
   const [orderVisitFilter, setOrderVisitFilter] = useState<OrderVisitFilter>("all");
-  const [orderEventKindFilter, setOrderEventKindFilter] = useState<string>("all");
-  const [orderEventDateFilter, setOrderEventDateFilter] = useState<string>("all");
+  const [orderAllDates, setOrderAllDates] = useState(false);
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [promosPage, setPromosPage] = useState(1);
   const [promosData, setPromosData] = useState<PromoRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayDateKey);
-  const [scheduleKindFilter, setScheduleKindFilter] = useState<ScheduleKindFilter>("all");
+  const [workspaceKind, setWorkspaceKind] = useState<ScheduleKindFilter>("all");
   const [statsVisitFilter, setStatsVisitFilter] = useState<CheckInStatsStatus>("all");
-  const [statsKindFilter, setStatsKindFilter] = useState<ScheduleKindFilter>("all");
   const [statsDateBy, setStatsDateBy] = useState<"slot" | "purchase">("slot");
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("day");
   const [statsFrom, setStatsFrom] = useState(() => shiftDateKey(todayDateKey(), -6));
@@ -1480,8 +1430,8 @@ export default function AdminDashboard() {
     setLoading(true);
     try {
       const q = new URLSearchParams({ limit: "2000" });
-      if (orderEventKindFilter !== "all") q.set("kind", orderEventKindFilter);
-      if (orderEventDateFilter !== "all") q.set("date", orderEventDateFilter);
+      if (workspaceKind !== "all") q.set("kind", workspaceKind);
+      if (!orderAllDates) q.set("date", selectedDate);
       const data = await apiFetch<OrdersResponse>(`/api/admin/orders?${q}`);
       setOrdersData(data);
     } catch (e: unknown) {
@@ -1490,7 +1440,7 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [orderEventKindFilter, orderEventDateFilter]);
+  }, [workspaceKind, orderAllDates, selectedDate]);
 
   const loadPromos = useCallback(async () => {
     setErrMsg("");
@@ -1522,8 +1472,8 @@ export default function AdminDashboard() {
       return { from: statsTo, to: statsFrom };
     }
     if (statsPeriod === "storefront") {
-      if (statsKindFilter === "all" || !slotsData) return null;
-      const slots = slotsData.slots.filter((s) => s.kind === statsKindFilter);
+      if (workspaceKind === "all" || !slotsData) return null;
+      const slots = slotsData.slots.filter((s) => s.kind === workspaceKind);
       if (slots.length === 0) return null;
       let from = slots[0]!.dateKey;
       let to = from;
@@ -1535,7 +1485,7 @@ export default function AdminDashboard() {
     }
     if (!selectedDate) return null;
     return { from: selectedDate, to: selectedDate };
-  }, [statsPeriod, statsFrom, statsTo, selectedDate, slotsData, statsKindFilter]);
+  }, [statsPeriod, statsFrom, statsTo, selectedDate, slotsData, workspaceKind]);
 
   const statsRangeIsSingleDay = statsQueryRange != null && statsQueryRange.from === statsQueryRange.to;
 
@@ -1559,7 +1509,7 @@ export default function AdminDashboard() {
           { date: statsQueryRange.from }
         : { from: statsQueryRange.from, to: statsQueryRange.to },
       );
-      if (statsKindFilter !== "all") baseQ.set("kind", statsKindFilter);
+      if (workspaceKind !== "all") baseQ.set("kind", workspaceKind);
       if (statsSlotId) baseQ.set("slotId", statsSlotId);
       const checkInQ = new URLSearchParams(baseQ);
       checkInQ.set("status", statsVisitFilter);
@@ -1580,15 +1530,15 @@ export default function AdminDashboard() {
     } finally {
       if (!silent) setStatsLoading(false);
     }
-  }, [statsQueryRange, statsKindFilter, statsSlotId, statsVisitFilter, statsDateBy]);
+  }, [statsQueryRange, workspaceKind, statsSlotId, statsVisitFilter, statsDateBy]);
 
   const statsViewKind = useMemo(() => {
     if (statsSlotId && slotsData) {
       const slot = slotsData.slots.find((s) => s.id === statsSlotId);
       if (slot) return slot.kind;
     }
-    return statsKindFilter === "all" ? null : statsKindFilter;
-  }, [statsSlotId, slotsData, statsKindFilter]);
+    return workspaceKind === "all" ? null : workspaceKind;
+  }, [statsSlotId, slotsData, workspaceKind]);
   const gatsbyStatsView = isGatsbySlotKind(statsViewKind);
 
   const salesReport = useMemo(
@@ -1715,19 +1665,19 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    const isStats = tab === "stats" || tab === "stats-sessions";
-    if (!authed || (tab !== "schedule" && !isStats)) return;
-    // В статистике нужны и выключенные сеансы, иначе «все дни витрины» обрежет период.
-    void loadSlots(isStats ? { inactive: true } : {});
+    const needsSlots = tab === "today" || tab === "schedule" || tab === "report";
+    if (!authed || !needsSlots) return;
+    // В отчёте нужны и выключенные сеансы, иначе «все дни витрины» обрежет период.
+    void loadSlots(tab === "report" ? { inactive: true } : {});
   }, [authed, tab, loadSlots]);
 
   useEffect(() => {
-    if (!authed || (tab !== "stats" && tab !== "stats-sessions")) return;
+    if (!authed || tab !== "report") return;
     void loadDayStats();
   }, [authed, tab, loadDayStats]);
 
   useEffect(() => {
-    if (!authed || (tab !== "stats" && tab !== "stats-sessions")) return;
+    if (!authed || tab !== "report") return;
     const id = window.setInterval(() => void loadDayStats({ silent: true }), 20_000);
     return () => window.clearInterval(id);
   }, [authed, tab, loadDayStats]);
@@ -2265,11 +2215,6 @@ export default function AdminDashboard() {
     }
   }
 
-  const activeOrders = useMemo(
-    () => ordersData?.orders.filter((o) => isActiveOrderStatus(o.status)) ?? [],
-    [ordersData],
-  );
-
   /** Активные заявки или неудачные — в зависимости от фильтра оплаты (по умолчанию только активные). */
   const ordersListPool = useMemo(() => {
     if (!ordersData) return [];
@@ -2289,17 +2234,6 @@ export default function AdminDashboard() {
     [filteredOrders],
   );
 
-  /** События с хотя бы одной заявкой (из facets API — не обрезаются лимитом списка). */
-  const orderEventKindOptions = useMemo(() => {
-    const kinds = ordersData?.facets?.kinds ?? [];
-    return [...kinds].sort((a, b) =>
-      slotSalesChannelLabel(a).localeCompare(slotSalesChannelLabel(b), "ru"),
-    );
-  }, [ordersData]);
-
-  /** Даты сеансов с заявками (с учётом выбранного события на сервере). */
-  const orderEventDateOptions = useMemo(() => ordersData?.facets?.dates ?? [], [ordersData]);
-
   const slotsForSelectedDate = useMemo(() => {
     if (!slotsData) return [];
     return slotsData.slots
@@ -2308,9 +2242,36 @@ export default function AdminDashboard() {
   }, [slotsData, selectedDate]);
 
   const slotsForSelectedDateVisible = useMemo(() => {
-    if (scheduleKindFilter === "all") return slotsForSelectedDate;
-    return slotsForSelectedDate.filter((s) => s.kind === scheduleKindFilter);
-  }, [slotsForSelectedDate, scheduleKindFilter]);
+    if (workspaceKind === "all") return slotsForSelectedDate;
+    return slotsForSelectedDate.filter((s) => s.kind === workspaceKind);
+  }, [slotsForSelectedDate, workspaceKind]);
+
+  const todayOccupancy = useMemo(() => {
+    let sold = 0;
+    let pending = 0;
+    let capacity = 0;
+    let hasCap = false;
+    for (const slot of slotsForSelectedDateVisible) {
+      sold += slot.soldPaid;
+      pending += slot.pendingReserved;
+      if (slot.capacity != null) {
+        hasCap = true;
+        capacity += slot.capacity;
+      }
+    }
+    const taken = sold + pending;
+    const free = hasCap ? Math.max(0, capacity - taken) : null;
+    const pct = hasCap && capacity > 0 ? Math.round((taken / capacity) * 100) : 0;
+    return { sold, pending, capacity, free, pct, count: slotsForSelectedDateVisible.length };
+  }, [slotsForSelectedDateVisible]);
+
+  const workspaceKindOptions = useMemo(() => {
+    const kinds = new Set<string>(SLOT_KIND_CHOICES);
+    for (const kind of ordersData?.facets?.kinds ?? []) kinds.add(kind);
+    return [...kinds].sort((a, b) =>
+      slotSalesChannelLabel(a).localeCompare(slotSalesChannelLabel(b), "ru"),
+    );
+  }, [ordersData]);
 
   /** Сеансы выбранного периода (или все сеансы события в режиме «по дате покупки»). */
   const statsSlotOptions = useMemo(() => {
@@ -2321,9 +2282,9 @@ export default function AdminDashboard() {
           statsDateBy === "purchase" ||
           (s.dateKey >= statsQueryRange.from && s.dateKey <= statsQueryRange.to),
       )
-      .filter((s) => statsKindFilter === "all" || s.kind === statsKindFilter)
+      .filter((s) => workspaceKind === "all" || s.kind === workspaceKind)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [slotsData, statsQueryRange, statsKindFilter, statsDateBy]);
+  }, [slotsData, statsQueryRange, workspaceKind, statsDateBy]);
 
   useEffect(() => {
     if (!statsSlotId || !slotsData) return;
@@ -2347,14 +2308,14 @@ export default function AdminDashboard() {
   const scheduleDateOptions = useMemo(() => {
     if (!slotsData) return [];
     const slots =
-      scheduleKindFilter === "all" ?
+      workspaceKind === "all" ?
         slotsData.slots
-      : slotsData.slots.filter((s) => s.kind === scheduleKindFilter);
+      : slotsData.slots.filter((s) => s.kind === workspaceKind);
     return [...new Set(slots.map((s) => s.dateKey))].sort();
-  }, [slotsData, scheduleKindFilter]);
+  }, [slotsData, workspaceKind]);
 
   useEffect(() => {
-    if (tab !== "schedule" || scheduleDateOptions.length === 0) return;
+    if ((tab !== "schedule" && tab !== "today") || scheduleDateOptions.length === 0) return;
     if (scheduleDateOptions.includes(selectedDate)) return;
     const today = todayDateKey();
     const upcoming = scheduleDateOptions.find((d) => d >= today);
@@ -2365,18 +2326,18 @@ export default function AdminDashboard() {
   const statsDateOptions = useMemo(() => {
     if (!slotsData) return [];
     const slots =
-      statsKindFilter === "all" ?
+      workspaceKind === "all" ?
         slotsData.slots
-      : slotsData.slots.filter((s) => s.kind === statsKindFilter);
+      : slotsData.slots.filter((s) => s.kind === workspaceKind);
     return [...new Set(slots.map((s) => s.dateKey))].sort();
-  }, [slotsData, statsKindFilter]);
+  }, [slotsData, workspaceKind]);
 
   useEffect(() => {
     if (
-      (tab !== "stats" && tab !== "stats-sessions") ||
+      tab !== "report" ||
       statsDateBy === "purchase" ||
       statsPeriod !== "day" ||
-      statsKindFilter === "all" ||
+      workspaceKind === "all" ||
       statsDateOptions.length === 0
     ) {
       return;
@@ -2385,7 +2346,7 @@ export default function AdminDashboard() {
     const today = todayDateKey();
     const upcoming = statsDateOptions.find((d) => d >= today);
     setSelectedDate(upcoming ?? statsDateOptions[statsDateOptions.length - 1]!);
-  }, [tab, statsDateBy, statsPeriod, statsKindFilter, statsDateOptions, selectedDate]);
+  }, [tab, statsDateBy, statsPeriod, workspaceKind, statsDateOptions, selectedDate]);
 
   const deleteSlotsForSelectedDate = useCallback(async () => {
     if (!slotsData) return;
@@ -2469,21 +2430,35 @@ export default function AdminDashboard() {
           <span className="admin-brand-mark">DEI</span>
           <h1 className="admin-brand-title">Админка билетов</h1>
         </div>
-        <div className="admin-header-right">
-          <AdminActionMenu
-            triggerClassName="admin-combo admin-combo--header"
-            label={
-              <>
-                <span className="admin-storefront-menu__label">Витрина</span>
-                <span className="admin-storefront-menu__value">Открыть…</span>
-              </>
-            }
-            items={ADMIN_TICKET_STOREFRONTS.map((item) => ({
-              type: "link" as const,
-              href: item.href,
-              label: item.label,
-            }))}
+        <div className="admin-context" role="group" aria-label="Рабочий контекст">
+          <AdminSelect
+            value={workspaceKind}
+            onChange={(v) => {
+              setWorkspaceKind(v as ScheduleKindFilter);
+              setStatsSlotId("");
+            }}
+            aria-label="Событие"
+            options={[
+              { value: "all", label: "Все события" },
+              ...workspaceKindOptions.map((kind) => ({
+                value: kind,
+                label: slotSalesChannelLabel(kind),
+              })),
+            ]}
           />
+          <AdminDateField
+            value={selectedDate}
+            onChange={setSelectedDate}
+            sessionDates={
+              tab === "orders" ? ordersData?.facets?.dates
+              : tab === "report" && statsDateBy === "purchase" ? undefined
+              : scheduleDateOptions
+            }
+            todayAction
+            aria-label="Дата"
+          />
+        </div>
+        <div className="admin-header-right">
           <AdminActionMenu
             triggerClassName="admin-combo admin-combo--header"
             label={
@@ -2501,9 +2476,6 @@ export default function AdminDashboard() {
           <a className="btn-ghost" href="/kassa">
             Касса
           </a>
-          <a className="btn-ghost" href="/admin/occupancy">
-            Загрузка
-          </a>
           <button type="button" className="btn-ghost" onClick={() => void logout()}>
             Выйти
           </button>
@@ -2514,47 +2486,30 @@ export default function AdminDashboard() {
       {infoMsg ? <div className="admin-alert admin-alert--ok">{infoMsg}</div> : null}
 
       <div className="admin-tabs" role="tablist" aria-label="Разделы">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "orders"}
-          onClick={() => setTab("orders")}
-        >
-          {ordersData ? `Заявки · ${activeOrders.length}` : "Заявки"}
+        <button type="button" role="tab" aria-selected={tab === "today"} onClick={() => setTab("today")}>
+          Сегодня
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "orders"} onClick={() => setTab("orders")}>
+          {ordersData ? `Заказы · ${filteredOrders.length}` : "Заказы"}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "schedule"} onClick={() => setTab("schedule")}>
+          Расписание
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "schedule"}
-          onClick={() => setTab("schedule")}
+          aria-selected={tab === "report"}
+          onClick={() => setTab("report")}
         >
-          Сеансы
+          Продажи и проход
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "stats"}
-          onClick={() => setTab("stats")}
+          aria-selected={tab === "occupancy"}
+          onClick={() => setTab("occupancy")}
         >
-          {checkInStats && salesStats && tab === "stats" ?
-            `Статистика · прод. ${salesStats.sold.total} · прошло ${checkInStats.peopleCheckedIn}/${checkInStats.peopleTotal}`
-          : "Статистика"}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "stats-sessions"}
-          onClick={() => setTab("stats-sessions")}
-        >
-          {statsSessionsCount > 0 ? `По сеансам · ${statsSessionsCount}` : "По сеансам"}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "charts"}
-          onClick={() => setTab("charts")}
-        >
-          Графики
+          Заполняемость
         </button>
         <button
           type="button"
@@ -2570,24 +2525,139 @@ export default function AdminDashboard() {
           aria-selected={tab === "print"}
           onClick={() => setTab("print")}
         >
-          Печатные
+          Печатные билеты
         </button>
+        <AdminActionMenu
+          triggerClassName="admin-tabs-more"
+          label="Страницы продажи"
+          align="start"
+          items={ADMIN_TICKET_STOREFRONTS.map((item) => ({
+            type: "link" as const,
+            href: item.href,
+            label: item.label,
+          }))}
+        />
       </div>
 
+      {tab === "today" ? (
+        <section className="admin-panel admin-panel--tight" id="tab-today" aria-label="Сегодня">
+          <div className="admin-filter-bar">
+            <div className="admin-filter-bar__top">
+              <p className="admin-filter-bar__status">
+                {[
+                  formatDateKeyShort(selectedDate),
+                  workspaceKind === "all" ? null : slotSalesChannelLabel(workspaceKind),
+                  slotsData?.timezone,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <div className="admin-filter-bar__actions">
+                <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
+                  <Plus size={15} strokeWidth={2} aria-hidden />
+                  Новый сеанс
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={() => void downloadCustomersCsv()}
+                >
+                  CSV покупателей
+                </button>
+                <button
+                  type="button"
+                  className="admin-icon-btn"
+                  onClick={() => void loadSlots()}
+                  disabled={loading}
+                  aria-label="Обновить"
+                >
+                  <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="admin-stats-kpi">
+            <div className="admin-stats-kpi__card admin-stats-kpi__card--primary">
+              <div className="admin-stats-kpi__label">Продано</div>
+              <div className="admin-stats-kpi__value">{todayOccupancy.sold}</div>
+              <div className="admin-stats-kpi__sub">билетов за день</div>
+            </div>
+            <div className="admin-stats-kpi__card">
+              <div className="admin-stats-kpi__label">Свободно</div>
+              <div className="admin-stats-kpi__value">
+                {todayOccupancy.free == null ? "—" : todayOccupancy.free}
+              </div>
+              <div className="admin-stats-kpi__sub">
+                {todayOccupancy.free == null ? "без квоты" : `из ${todayOccupancy.capacity}`}
+              </div>
+            </div>
+            <div className="admin-stats-kpi__card">
+              <div className="admin-stats-kpi__label">Бронь</div>
+              <div className="admin-stats-kpi__value">{todayOccupancy.pending}</div>
+              <div className="admin-stats-kpi__sub">ожидают оплату</div>
+            </div>
+            <div className="admin-stats-kpi__card">
+              <div className="admin-stats-kpi__label">Сеансы</div>
+              <div className="admin-stats-kpi__value">{todayOccupancy.count}</div>
+              <div className="admin-stats-kpi__sub">{formatDateKeyShort(selectedDate)}</div>
+            </div>
+          </div>
+          {!slotsData ? (
+            <div className="admin-empty admin-empty--compact">
+              {loading ? "Загрузка…" : "Список сеансов не загружен."}
+            </div>
+          ) : slotsForSelectedDateVisible.length === 0 ? (
+            <div className="admin-empty admin-empty--compact">На эту дату сеансов нет</div>
+          ) : (
+            <ul className="admin-slot-list" role="list">
+              {slotsForSelectedDateVisible.map((s) => {
+                const cap = s.capacity;
+                const taken = s.soldPaid + s.pendingReserved;
+                const pct = cap && cap > 0 ? Math.min(100, Math.round((taken / cap) * 100)) : 0;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="admin-slot-row"
+                    role="listitem"
+                    onClick={() => setModal({ type: "slot-edit", slot: s })}
+                  >
+                    <div className="admin-slot-row__time mono">{s.timeKey}</div>
+                    <div className="admin-slot-row__main">
+                      <span className="admin-slot-row__title">{truncateText(s.title, 48)}</span>
+                      <div className="admin-occ-bar" aria-hidden>
+                        <i style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="admin-slot-row__meta mono">
+                        {s.soldPaid}
+                        {cap != null ? ` / ${cap}` : ""} · {pct}%
+                      </span>
+                    </div>
+                    <span className={`pill ${s.active ? "slot-on" : "slot-off"}`}>
+                      {s.active ? "активен" : "выкл"}
+                    </span>
+                  </button>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
       {tab === "orders" ? (
-        <section className="admin-panel admin-panel--tight" id="tab-orders" aria-label="Заявки">
-            <div className="admin-filter-bar admin-filter-bar--orders admin-filter-bar--hoverfold">
+        <section className="admin-panel admin-panel--tight" id="tab-orders" aria-label="Заказы">
+            <div className="admin-filter-bar admin-filter-bar--orders">
               <div className="admin-filter-bar__main">
                 {ordersData?.truncated ? (
                   <p className="admin-filter-warn" role="status">
-                    Показаны {ordersData.orders.length} из {ordersData.total}. Выберите событие или дату, иначе список
-                    обрезан.
+                    Показаны {ordersData.orders.length} из {ordersData.total}. Выберите событие в шапке или конкретный
+                    день, иначе список обрезан.
                   </p>
                 ) : null}
                 <div className="admin-filter-bar__top">
                   <p className="admin-filter-bar__status">
                     {ordersData ?
-                      `Заявок: ${filteredOrders.length} · билетов: ${filteredTicketCount}`
+                      `Заказов: ${filteredOrders.length} · билетов: ${filteredTicketCount}`
                     : "Загрузка…"}
                   </p>
                   <div className="admin-filter-bar__actions">
@@ -2607,110 +2677,79 @@ export default function AdminDashboard() {
                     >
                       <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                     </button>
-                    <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
                   </div>
                 </div>
-                <div className="admin-filter-bar__grid">
-                  <label
-                    className={`admin-filter-field admin-filter-field--wide${
-                      ordersData?.truncated && orderEventKindFilter === "all" ? " admin-filter-field--hero" : ""
-                    }`}
-                  >
-                    <span className="admin-filter-label">Событие</span>
-                    <AdminSelect
-                      value={orderEventKindFilter}
-                      onChange={setOrderEventKindFilter}
-                      aria-label="Фильтр по событию"
-                      options={[
-                        {
-                          value: "all",
-                          label:
-                            ordersData?.truncated ? "Все события — начните отсюда" : "Все события",
-                        },
-                        ...orderEventKindOptions.map((kind) => ({
-                          value: kind,
-                          label: slotSalesChannelLabel(kind),
-                        })),
-                      ]}
-                    />
-                  </label>
-                  <div className="admin-filter-bar__row">
-                    <label className="admin-filter-field">
-                      <span className="admin-filter-label">Дата сеанса</span>
-                      <AdminSelect
-                        value={orderEventDateFilter}
-                        onChange={setOrderEventDateFilter}
-                        aria-label="Фильтр по дате сеанса"
-                        options={[
-                          { value: "all", label: "Все даты" },
-                          ...orderEventDateOptions.map((dateKey) => ({
-                            value: dateKey,
-                            label: formatDateKeyShort(dateKey),
-                          })),
-                        ]}
-                      />
-                    </label>
-                    <div className="admin-filter-field admin-filter-field--grow">
-                      <span className="admin-filter-label">Оплата</span>
-                      <div className="admin-seg" role="group" aria-label="Фильтр по оплате">
-                        {(
-                          [
-                            ["all", "Активные"],
-                            ["paid", "PAID"],
-                            ["pending", "PENDING"],
-                            ["refunded", "Возврат"],
-                            ["failed", "Сбой"],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            aria-pressed={orderPayFilter === value}
-                            onClick={() => setOrderPayFilter(value)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="admin-filter-field">
-                    <span className="admin-filter-label">Проход</span>
-                    <div
-                      className="admin-seg"
-                      role="group"
-                      aria-label="Фильтр по проходу"
-                      title={
-                        orderPayFilter === "pending" ? "У PENDING ещё нет погашенных билетов"
-                        : orderPayFilter === "refunded" ? "У возвращённых заказов проход не учитывается"
-                        : orderPayFilter === "failed" ? "Для FAILED и CANCELLED проход не применяется"
-                        : undefined
-                      }
+                <div className="admin-chips">
+                  <div className="admin-seg" role="group" aria-label="Даты заказов">
+                    <button
+                      type="button"
+                      aria-pressed={!orderAllDates}
+                      onClick={() => setOrderAllDates(false)}
                     >
-                      {(
-                        [
-                          ["all", "Все"],
-                          ["visited", "Прошёл"],
-                          ["not_visited", "Не прошёл"],
-                          ["partial", "Частично"],
-                          ["not_full", "Не полностью"],
-                        ] as const
-                      ).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={orderVisitFilter === value}
-                          disabled={
-                            orderPayFilter === "pending" ||
-                            orderPayFilter === "refunded" ||
-                            orderPayFilter === "failed"
-                          }
-                          onClick={() => setOrderVisitFilter(value)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                      Этот день
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={orderAllDates}
+                      onClick={() => setOrderAllDates(true)}
+                    >
+                      Все даты
+                    </button>
+                  </div>
+                  <div className="admin-seg" role="group" aria-label="Фильтр по оплате">
+                    {(
+                      [
+                        ["all", "Активные"],
+                        ["paid", "PAID"],
+                        ["pending", "PENDING"],
+                        ["refunded", "Возврат"],
+                        ["failed", "Сбой"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={orderPayFilter === value}
+                        onClick={() => setOrderPayFilter(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div
+                    className="admin-seg"
+                    role="group"
+                    aria-label="Фильтр по проходу"
+                    title={
+                      orderPayFilter === "pending" ? "У PENDING ещё нет погашенных билетов"
+                      : orderPayFilter === "refunded" ? "У возвращённых заказов проход не учитывается"
+                      : orderPayFilter === "failed" ? "Для FAILED и CANCELLED проход не применяется"
+                      : undefined
+                    }
+                  >
+                    {(
+                      [
+                        ["all", "Все"],
+                        ["visited", "Прошёл"],
+                        ["not_visited", "Не прошёл"],
+                        ["partial", "Частично"],
+                        ["not_full", "Не полностью"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={orderVisitFilter === value}
+                        disabled={
+                          orderPayFilter === "pending" ||
+                          orderPayFilter === "refunded" ||
+                          orderPayFilter === "failed"
+                        }
+                        onClick={() => setOrderVisitFilter(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -2720,14 +2759,20 @@ export default function AdminDashboard() {
           ) : ordersListPool.length === 0 ? (
             <div className="admin-empty admin-empty--compact">
               {orderPayFilter === "failed" ?
-                "Нет неудачных или отменённых заявок"
-              : "Нет активных заявок"}
+                "Нет неудачных или отменённых заказов"
+              : "Нет активных заказов"}
             </div>
           ) : filteredOrders.length === 0 ? (
-            <div className="admin-empty admin-empty--compact">Нет заявок по выбранным фильтрам</div>
+            <div className="admin-empty admin-empty--compact">Нет заказов по выбранным фильтрам</div>
           ) : (
-            <div className="admin-order-list" role="list">
-              {filteredOrders.map((o) => {
+            <>
+              <div className="admin-order-list" role="list">
+                {(() => {
+                  const pageSize = 50;
+                  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+                  const safePage = Math.min(ordersPage, totalPages);
+                  return filteredOrders.slice((safePage - 1) * pageSize, safePage * pageSize);
+                })().map((o) => {
                 const st = o.status.toLowerCase();
                 const pillClass =
                   st === "paid" ? "paid"
@@ -2776,23 +2821,29 @@ export default function AdminDashboard() {
                   </button>
                 );
               })}
-            </div>
+              </div>
+              <AdminPagination
+                page={ordersPage}
+                pageSize={50}
+                total={filteredOrders.length}
+                onPageChange={setOrdersPage}
+              />
+            </>
           )}
         </section>
       ) : null}
 
       {tab === "schedule" ? (
         <section className="admin-panel admin-panel--tight" id="tab-schedule" aria-label="Сеансы по дате">
-          <div className="admin-filter-bar admin-filter-bar--schedule admin-filter-bar--hoverfold">
+          <div className="admin-filter-bar admin-filter-bar--schedule">
             <div className="admin-filter-bar__top">
               <div className="admin-filter-bar__intro">
-                <p className="admin-filter-bar__kicker">Мероприятие</p>
                 <p className="admin-filter-bar__status">
                   {slotsData ?
                     [
                       slotsData.timezone,
                       formatDateKeyShort(selectedDate),
-                      scheduleKindFilter === "all" ? null : slotSalesChannelLabel(scheduleKindFilter),
+                      workspaceKind === "all" ? null : slotSalesChannelLabel(workspaceKind),
                     ]
                       .filter(Boolean)
                       .join(" · ")
@@ -2823,49 +2874,16 @@ export default function AdminDashboard() {
                 >
                   <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                 </button>
-                <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
               </div>
             </div>
-
-            <div className="admin-schedule-layout">
-              <AdminDateField
-                inline
-                compact
-                value={selectedDate}
-                onChange={setSelectedDate}
-                sessionDates={scheduleDateOptions}
-                todayAction
-                aria-label="Дата сеансов"
-              />
-              <div className="admin-schedule-layout__side">
-                <label className="admin-filter-field">
-                  <span className="admin-filter-label">Событие</span>
-                  <AdminSelect
-                    value={scheduleKindFilter}
-                    onChange={(v) => setScheduleKindFilter(v as ScheduleKindFilter)}
-                    aria-label="Фильтр по каналу продажи"
-                    disabled={!slotsData}
-                    options={[
-                      { value: "all", label: "Все события" },
-                      ...SLOT_KIND_CHOICES.map((k) => ({
-                        value: k,
-                        label: slotSalesChannelLabel(k),
-                      })),
-                    ]}
-                  />
-                </label>
-                {slotsData && scheduleDateOptions.length === 0 ? (
-                  <p className="admin-filter-note">
-                    {scheduleKindFilter === "all" ?
-                      "Нет сеансов — создайте кнопками ниже."
-                    : `Нет сеансов для «${slotSalesChannelLabel(scheduleKindFilter)}».`}
-                  </p>
-                ) : !slotsData ? (
-                  <p className="admin-filter-note">
-                    {loading ? "Загружаем список сеансов…" : "Нажмите «Обновить», чтобы загрузить даты."}
-                  </p>
-                ) : null}
-                <div className="admin-schedule-ops">
+            {slotsData && scheduleDateOptions.length === 0 ? (
+              <p className="admin-filter-note">
+                {workspaceKind === "all" ?
+                  "Нет сеансов — создайте кнопками ниже."
+                : `Нет сеансов для «${slotSalesChannelLabel(workspaceKind)}».`}
+              </p>
+            ) : null}
+            <div className="admin-schedule-ops">
                   <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
                     <Plus size={15} strokeWidth={2} aria-hidden />
                     Новый сеанс
@@ -2932,8 +2950,6 @@ export default function AdminDashboard() {
                   >
                     Удалить сеансы за дату
                   </button>
-                </div>
-              </div>
             </div>
           </div>
           {!slotsData ? (
@@ -2997,28 +3013,30 @@ export default function AdminDashboard() {
         </section>
       ) : null}
 
-      {tab === "stats" || tab === "stats-sessions" ? (
+      {tab === "report" ? (
         <section
           className="admin-panel admin-panel--tight"
-          id={tab === "stats" ? "tab-stats" : "tab-stats-sessions"}
-          aria-label={tab === "stats" ? "Статистика за период" : "Статистика по сеансам"}
+          id="tab-report"
+          aria-label="Отчёт о продажах"
         >
-          <div className="admin-filter-bar admin-filter-bar--stats admin-filter-bar--hoverfold">
+          <div className="admin-filter-bar admin-filter-bar--stats">
             <div className="admin-filter-bar__top">
               <p className="admin-filter-bar__status">
-                {checkInStats && salesStats ?
+                {reportView === "charts" ?
+                  "Графики Дома Рождества"
+                : checkInStats && salesStats ?
                   [
                     "Обновление каждые 20 с",
                     checkInStats.timezone,
                     statsQueryRange ?
                       formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)
                     : null,
-                    statsKindFilter === "all" ? null : slotSalesChannelLabel(statsKindFilter),
+                    workspaceKind === "all" ? null : slotSalesChannelLabel(workspaceKind),
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : statsPeriod === "storefront" && statsKindFilter === "all" ?
-                  "Выберите витрину в фильтре «Событие»"
+                : statsPeriod === "storefront" && workspaceKind === "all" ?
+                  "Выберите событие в шапке"
                 : statsPeriod === "storefront" && slotsData && !statsQueryRange ?
                   "Нет сеансов у выбранной витрины"
                 : "Загрузка…"}
@@ -3029,165 +3047,166 @@ export default function AdminDashboard() {
                     Витрина
                   </StorefrontPageLink>
                 ) : null}
-                <button
-                  type="button"
-                  className="admin-icon-btn"
-                  onClick={() => void loadDayStats()}
-                  disabled={statsLoading}
-                  aria-label="Обновить"
-                >
-                  <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
-                </button>
-                <ChevronDown className="admin-filter-bar__fold" size={16} strokeWidth={1.75} aria-hidden />
+                {reportView !== "charts" ? (
+                  <button
+                    type="button"
+                    className="admin-icon-btn"
+                    onClick={() => void loadDayStats()}
+                    disabled={statsLoading}
+                    aria-label="Обновить"
+                  >
+                    <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
+                  </button>
+                ) : null}
               </div>
             </div>
-
-            <div className="admin-stats-layout">
-              {statsPeriod === "day" ? (
-                <AdminDateField
-                  inline
-                  compact
-                  value={selectedDate}
-                  onChange={setSelectedDate}
-                  sessionDates={statsDateBy === "slot" ? statsDateOptions : undefined}
-                  aria-label={statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
-                />
-              ) : null}
-              <div className="admin-stats-layout__side">
-                <div className="admin-filter-line">
-                  <div className="admin-seg" role="group" aria-label="Считать продажи">
-                    <button
-                      type="button"
-                      aria-pressed={statsDateBy === "purchase"}
-                      title="Продажи по дате оплаты"
-                      onClick={() => {
-                        setStatsDateBy("purchase");
-                        if (statsPeriod === "storefront") setStatsPeriod("week");
-                      }}
-                    >
-                      Покупка
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={statsDateBy === "slot"}
-                      title="Продажи и проход по дате сеанса"
-                      onClick={() => setStatsDateBy("slot")}
-                    >
-                      Сеанс
-                    </button>
-                  </div>
-                  <div className="admin-seg" role="group" aria-label="Период">
-                    <button
-                      type="button"
-                      aria-pressed={statsPeriod === "day"}
-                      onClick={() => {
-                        setStatsPeriod("day");
-                        setStatsSlotId("");
-                      }}
-                    >
-                      День
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={statsPeriod === "week"}
-                      onClick={() => {
-                        setStatsPeriod("week");
-                        setStatsSlotId("");
-                      }}
-                    >
-                      7 дней
-                    </button>
-                    {statsDateBy === "slot" ? (
+            <div className="admin-chips">
+              <div className="admin-seg" role="group" aria-label="Вид отчёта">
+                <button
+                  type="button"
+                  aria-pressed={reportView === "summary"}
+                  onClick={() => setReportView("summary")}
+                >
+                  Итоги продаж
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={reportView === "sessions"}
+                  onClick={() => setReportView("sessions")}
+                >
+                  {statsSessionsCount > 0 ? `Разбивка по сеансам · ${statsSessionsCount}` : "Разбивка по сеансам"}
+                </button>
+                <button
+                  type="button"
+                  className="admin-seg__btn--chart"
+                  aria-pressed={reportView === "charts"}
+                  onClick={() => setReportView("charts")}
+                >
+                  <BarChart3 size={14} strokeWidth={2} aria-hidden />
+                  График по дням
+                </button>
+              </div>
+            </div>
+            {reportView !== "charts" ? (
+              <>
+                <div className="admin-chips">
+                  <div className="admin-chip-group">
+                    <span className="admin-chip-group__label">Считать по</span>
+                    <div className="admin-seg" role="group" aria-label="Считать продажи">
                       <button
                         type="button"
-                        aria-pressed={statsPeriod === "storefront"}
+                        aria-pressed={statsDateBy === "purchase"}
+                        title="Продажи по дате оплаты"
                         onClick={() => {
-                          setStatsPeriod("storefront");
+                          setStatsDateBy("purchase");
+                          if (statsPeriod === "storefront") setStatsPeriod("week");
+                        }}
+                      >
+                        Дате покупки
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={statsDateBy === "slot"}
+                        title="Продажи и проход по дате сеанса"
+                        onClick={() => setStatsDateBy("slot")}
+                      >
+                        Дате сеанса
+                      </button>
+                    </div>
+                  </div>
+                  <div className="admin-chip-group">
+                    <span className="admin-chip-group__label">Период</span>
+                    <div className="admin-seg" role="group" aria-label="Период">
+                      <button
+                        type="button"
+                        aria-pressed={statsPeriod === "day"}
+                        onClick={() => {
+                          setStatsPeriod("day");
                           setStatsSlotId("");
                         }}
                       >
-                        Витрина
+                        1 день
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      aria-pressed={statsPeriod === "custom"}
-                      onClick={() => {
-                        setStatsPeriod("custom");
-                        setStatsSlotId("");
-                      }}
-                    >
-                      Свой
-                    </button>
+                      <button
+                        type="button"
+                        aria-pressed={statsPeriod === "week"}
+                        onClick={() => {
+                          setStatsPeriod("week");
+                          setStatsSlotId("");
+                        }}
+                      >
+                        7 дней
+                      </button>
+                      {statsDateBy === "slot" ? (
+                        <button
+                          type="button"
+                          aria-pressed={statsPeriod === "storefront"}
+                          onClick={() => {
+                            setStatsPeriod("storefront");
+                            setStatsSlotId("");
+                          }}
+                        >
+                          Все дни события
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-pressed={statsPeriod === "custom"}
+                        onClick={() => {
+                          setStatsPeriod("custom");
+                          setStatsSlotId("");
+                        }}
+                      >
+                        Выбрать даты
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div className="admin-filter-line">
-                  <AdminSelect
-                    value={statsKindFilter}
-                    onChange={(v) => {
-                      setStatsKindFilter(v as ScheduleKindFilter);
-                      setStatsSlotId("");
-                    }}
-                    aria-label="Фильтр по событию"
-                    options={[
-                      { value: "all", label: "Все события" },
-                      ...SLOT_KIND_CHOICES.map((k) => ({
-                        value: k,
-                        label: slotSalesChannelLabel(k),
-                      })),
-                    ]}
-                  />
-                  <AdminSelect
-                    value={statsSlotId}
-                    onChange={setStatsSlotId}
-                    aria-label="Фильтр по сеансу"
-                    disabled={!slotsData}
-                    options={[
-                      {
-                        value: "",
-                        label: statsRangeIsSingleDay ? "Все сеансы за день" : "Все сеансы за период",
-                      },
-                      ...statsSlotOptions.map((s) => ({
-                        value: s.id,
-                        label: `${statsWhenLabel(s.dateKey, s.timeKey, statsRangeIsSingleDay)} — ${truncateText(s.title, 36)}`,
-                        hint: slotSalesChannelLabel(s.kind),
-                      })),
-                    ]}
-                  />
-                </div>
-                <div className="admin-filter-line">
-                  <div className="admin-seg" role="group" aria-label="Проход на входе">
-                    <button
-                      type="button"
-                      aria-pressed={statsVisitFilter === "all"}
-                      onClick={() => setStatsVisitFilter("all")}
-                    >
-                      Все
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={statsVisitFilter === "checked_in"}
-                      onClick={() => setStatsVisitFilter("checked_in")}
-                    >
-                      Прошёл
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={statsVisitFilter === "not_checked_in"}
-                      onClick={() => setStatsVisitFilter("not_checked_in")}
-                    >
-                      Не прошёл
-                    </button>
+                  <div className="admin-chip-group">
+                    <span className="admin-chip-group__label">Сеанс</span>
+                    <AdminSelect
+                      value={statsSlotId}
+                      onChange={setStatsSlotId}
+                      aria-label="Фильтр по сеансу"
+                      disabled={!slotsData}
+                      options={[
+                        {
+                          value: "",
+                          label: statsRangeIsSingleDay ? "Все сеансы за день" : "Все сеансы за период",
+                        },
+                        ...statsSlotOptions.map((s) => ({
+                          value: s.id,
+                          label: `${statsWhenLabel(s.dateKey, s.timeKey, statsRangeIsSingleDay)} — ${truncateText(s.title, 36)}`,
+                          hint: slotSalesChannelLabel(s.kind),
+                        })),
+                      ]}
+                    />
                   </div>
-                  {statsPeriod === "day" ? (
-                    <button
-                      type="button"
-                      className="admin-today-btn"
-                      onClick={() => setSelectedDate(todayDateKey())}
-                    >
-                      Сегодня
-                    </button>
-                  ) : null}
+                  <div className="admin-chip-group">
+                    <span className="admin-chip-group__label">Проход</span>
+                    <div className="admin-seg" role="group" aria-label="Проход на входе">
+                      <button
+                        type="button"
+                        aria-pressed={statsVisitFilter === "all"}
+                        onClick={() => setStatsVisitFilter("all")}
+                      >
+                        Все
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={statsVisitFilter === "checked_in"}
+                        onClick={() => setStatsVisitFilter("checked_in")}
+                      >
+                        Прошёл
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={statsVisitFilter === "not_checked_in"}
+                        onClick={() => setStatsVisitFilter("not_checked_in")}
+                      >
+                        Не прошёл
+                      </button>
+                    </div>
+                  </div>
                 </div>
                 {statsPeriod === "custom" ? (
                   <div className="admin-filter-line">
@@ -3207,23 +3226,25 @@ export default function AdminDashboard() {
                       statsQueryRange ?
                         `${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}, включая сегодня`
                       : "—"
-                    : statsKindFilter === "all" ?
-                      "Сначала выберите событие — отчёт покроет все его сеансы"
+                    : workspaceKind === "all" ?
+                      "Выберите событие в шапке сверху — отчёт покроет все его сеансы"
                     : statsQueryRange ?
-                      `${slotSalesChannelLabel(statsKindFilter)} · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}`
+                      `${slotSalesChannelLabel(workspaceKind)} · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}`
                     : slotsData ?
-                      `У «${slotSalesChannelLabel(statsKindFilter)}» пока нет сеансов`
+                      `У «${slotSalesChannelLabel(workspaceKind)}» пока нет сеансов`
                     : "Загрузка сеансов…"}
                   </p>
                 ) : null}
-              </div>
-            </div>
+              </>
+            ) : null}
           </div>
 
-          {!checkInStats || !salesStats || !salesReport ? (
+          {reportView === "charts" ? (
+            <AdminSalesCharts />
+          ) : !checkInStats || !salesStats || !salesReport ? (
             <div className="admin-empty admin-empty--compact">
-              {statsPeriod === "storefront" && statsKindFilter === "all" ?
-                "Выберите витрину в фильтре «Событие»"
+              {statsPeriod === "storefront" && workspaceKind === "all" ?
+                "Выберите событие в шапке"
               : statsPeriod === "storefront" && slotsData && !statsQueryRange ?
                 "Нет сеансов у выбранной витрины"
               : statsLoading ?
@@ -3232,7 +3253,7 @@ export default function AdminDashboard() {
             </div>
           ) : (
             <div className="admin-stats-panel">
-              {tab === "stats" ? (
+              {reportView === "summary" ? (
                 <>
               <section className="admin-stats-section" aria-label="Продажи за период">
                 <h3 className="admin-stats-section__title">
@@ -3265,7 +3286,7 @@ export default function AdminDashboard() {
                 ) : null}
                 <p className="admin-stats-section__hint">
                   Сумма продаж — оплаченные заказы за вычетом возвратов плюс номинал групповых
-                  билетов (цена взрослого или детского на сеансе). Бронь — неоплаченные заявки
+                  билетов (цена взрослого или детского на сеансе). Бронь — неоплаченные заказы
                   (PENDING) · Продано — оплаченные билеты без возврата, групповые — отдельно ·
                   Возврат — билеты с возвратом. Промокоды — те же категории с промокодом, разрез
                   тех же продаж, а не отдельные билеты.
@@ -3499,13 +3520,15 @@ export default function AdminDashboard() {
                                         style={{ cursor: "pointer" }}
                                         onClick={() => {
                                           setStatsSlotId(row.slotId);
-                                          setTab("stats");
+                                          setTab("report");
+                                          setReportView("summary");
                                         }}
                                         onKeyDown={(e) => {
                                           if (e.key === "Enter" || e.key === " ") {
                                             e.preventDefault();
                                             setStatsSlotId(row.slotId);
-                                            setTab("stats");
+                                            setTab("report");
+                                          setReportView("summary");
                                           }
                                         }}
                                       >
@@ -3617,13 +3640,15 @@ export default function AdminDashboard() {
                                         style={{ cursor: "pointer" }}
                                         onClick={() => {
                                           setStatsSlotId(row.slotId);
-                                          setTab("stats");
+                                          setTab("report");
+                                          setReportView("summary");
                                         }}
                                         onKeyDown={(e) => {
                                           if (e.key === "Enter" || e.key === " ") {
                                             e.preventDefault();
                                             setStatsSlotId(row.slotId);
-                                            setTab("stats");
+                                            setTab("report");
+                                          setReportView("summary");
                                           }
                                         }}
                                       >
@@ -3649,8 +3674,6 @@ export default function AdminDashboard() {
           )}
         </section>
       ) : null}
-
-      {tab === "charts" ? <AdminSalesCharts /> : null}
 
       {tab === "promos" ? (
         <section className="admin-panel admin-panel--tight" id="tab-promos" aria-label="Промокоды">
@@ -3679,8 +3702,14 @@ export default function AdminDashboard() {
           ) : promosData.length === 0 ? (
             <div className="admin-empty admin-empty--compact">Промокодов пока нет</div>
           ) : (
-            <div className="admin-order-list" role="list">
-              {promosData.map((p) => {
+            <>
+              <div className="admin-order-list" role="list">
+                {(() => {
+                  const pageSize = 50;
+                  const totalPages = Math.max(1, Math.ceil(promosData.length / pageSize));
+                  const safePage = Math.min(promosPage, totalPages);
+                  return promosData.slice((safePage - 1) * pageSize, safePage * pageSize);
+                })().map((p) => {
                 const uses =
                   p.maxUses != null ? `${p.reservedOrders} / ${p.maxUses}` : `${p.reservedOrders} / ∞`;
                 const kindLabel =
@@ -3718,15 +3747,24 @@ export default function AdminDashboard() {
                   </button>
                 );
               })}
-            </div>
+              </div>
+              <AdminPagination
+                page={promosPage}
+                pageSize={50}
+                total={promosData.length}
+                onPageChange={setPromosPage}
+              />
+            </>
           )}
         </section>
       ) : null}
 
+      {tab === "occupancy" ? <AdminOccupancy embedded /> : null}
+
       {tab === "print" ? <PrintTicketsAdmin /> : null}
 
       {modal.type === "order" ? (
-        <AdminModalFrame title="Заявка" onClose={() => setModal({ type: "none" })}>
+        <AdminModalFrame title="Заказ" onClose={() => setModal({ type: "none" })}>
           <OrderModalBody
             key={modal.order.id}
             o={modal.order}
@@ -3744,8 +3782,8 @@ export default function AdminDashboard() {
               const orderId = modal.order.id;
               try {
                 const q = new URLSearchParams({ limit: "2000" });
-                if (orderEventKindFilter !== "all") q.set("kind", orderEventKindFilter);
-                if (orderEventDateFilter !== "all") q.set("date", orderEventDateFilter);
+                if (workspaceKind !== "all") q.set("kind", workspaceKind);
+                if (!orderAllDates) q.set("date", selectedDate);
                 const data = await apiFetch<OrdersResponse>(`/api/admin/orders?${q}`);
                 setOrdersData(data);
                 const next = data.orders.find((x) => x.id === orderId);
@@ -3760,8 +3798,8 @@ export default function AdminDashboard() {
               const orderId = modal.order.id;
               try {
                 const q = new URLSearchParams({ limit: "2000" });
-                if (orderEventKindFilter !== "all") q.set("kind", orderEventKindFilter);
-                if (orderEventDateFilter !== "all") q.set("date", orderEventDateFilter);
+                if (workspaceKind !== "all") q.set("kind", workspaceKind);
+                if (!orderAllDates) q.set("date", selectedDate);
                 const data = await apiFetch<OrdersResponse>(`/api/admin/orders?${q}`);
                 setOrdersData(data);
                 const next = data.orders.find((x) => x.id === orderId);
@@ -3964,7 +4002,7 @@ export default function AdminDashboard() {
                   Активен
                 </label>
                 <p className="admin-hint admin-hint--tight">
-                  Занято заявок (PENDING+PAID): <span className="mono">{p.reservedOrders}</span>
+                  Занято заказов (PENDING+PAID): <span className="mono">{p.reservedOrders}</span>
                 </p>
                 <div className="admin-modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setModal({ type: "none" })}>

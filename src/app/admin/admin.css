@@ -31,7 +31,7 @@
 }
 
 .admin-root .admin-inner {
-  max-width: 1080px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 1.25rem 1rem 3rem;
   min-width: 0;
@@ -52,6 +52,186 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.admin-root .admin-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.admin-root .admin-context .admin-select {
+  width: auto;
+  flex: 1 1 12rem;
+  max-width: 18rem;
+}
+
+.admin-root .admin-context .admin-date-field {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.admin-root .admin-date-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.2rem;
+  width: auto;
+  min-width: 8.75rem;
+  padding: 0 0.7rem;
+  border-radius: var(--admin-radius-sm);
+  border: 1px solid var(--admin-border);
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-root .admin-date-input:hover:not(:disabled) {
+  border-color: var(--admin-muted);
+}
+
+.admin-root .admin-date-input:focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+.admin-root .admin-date-input[data-state="open"],
+.admin-root .admin-date-input[aria-expanded="true"] {
+  border-color: rgba(196, 163, 90, 0.55);
+  box-shadow: 0 0 0 3px var(--admin-accent-dim);
+}
+
+.admin-root .admin-date-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-root .admin-date-input svg {
+  flex: 0 0 auto;
+  color: var(--admin-accent);
+}
+
+.admin-root .admin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.45rem 0.65rem;
+  margin-bottom: 0.5rem;
+  min-width: 0;
+}
+
+.admin-root .admin-chips:last-child {
+  margin-bottom: 0;
+}
+
+.admin-root .admin-chip-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-root .admin-chip-group__label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--admin-muted);
+  padding-left: 0.15rem;
+}
+
+.admin-root .admin-chips .admin-select,
+.admin-root .admin-chips .admin-date-field {
+  width: 14.5rem;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+
+.admin-root .admin-pop--cal:has(.admin-date-cal--compact) {
+  padding: 0.5rem;
+}
+
+.admin-root .admin-occ-bar {
+  height: 4px;
+  margin-top: 0.35rem;
+  border-radius: 99px;
+  background: var(--admin-border);
+}
+
+.admin-root .admin-occ-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--admin-accent);
+}
+
+.admin-root .admin-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-root .admin-pagination__info {
+  font-size: 0.76rem;
+  color: var(--admin-muted);
+}
+
+.admin-root .admin-pagination__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.admin-root .admin-pagination__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border-radius: 7px;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.admin-root .admin-pagination__btn:hover:not(:disabled) {
+  border-color: var(--admin-muted);
+}
+
+.admin-root .admin-pagination__btn.is-active {
+  border-color: rgba(196, 163, 90, 0.55);
+  background: var(--admin-accent-dim);
+  color: var(--admin-accent);
+  font-weight: 600;
+}
+
+.admin-root .admin-pagination__btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.admin-root .admin-pagination__dots {
+  padding: 0 0.25rem;
+  color: var(--admin-muted);
+  font-size: 0.78rem;
 }
 
 /* Витрина в шапке: <details> + ссылки (на iOS <select> + window.open не работает). */
@@ -165,12 +345,20 @@
   background: var(--admin-surface);
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius);
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
   flex-wrap: wrap;
 }
 
-.admin-root .admin-tabs button {
+.admin-root .admin-tabs > * {
+  flex: 1 1 auto;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.admin-root .admin-tabs button,
+.admin-root .admin-tabs a.admin-tab-link {
+  display: inline-flex;
+  align-items: center;
   font: inherit;
   font-size: 0.82rem;
   font-weight: 500;
@@ -179,11 +367,13 @@
   border-radius: var(--admin-radius-sm);
   background: transparent;
   color: var(--admin-muted);
+  text-decoration: none;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 
-.admin-root .admin-tabs button:hover {
+.admin-root .admin-tabs button:hover,
+.admin-root .admin-tabs a.admin-tab-link:hover {
   color: var(--admin-text);
   background: var(--admin-surface2);
 }
@@ -192,6 +382,19 @@
   background: var(--admin-accent-dim);
   color: var(--admin-accent);
   box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.35);
+}
+
+.admin-root .admin-tabs .admin-tabs-more,
+.admin-root .admin-tabs .admin-menu-trigger.admin-tabs-more {
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 0.55rem 1rem;
+  min-height: 0;
+  border: none;
+  border-radius: var(--admin-radius-sm);
+  background: transparent;
+  color: var(--admin-muted);
 }
 
 /* Cards & panels */
@@ -1905,6 +2108,10 @@
 }
 
 .admin-root .admin-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
   font: inherit;
   font-size: 0.8rem;
   font-weight: 500;
@@ -1929,6 +2136,23 @@
   background: var(--admin-accent-dim);
   color: var(--admin-accent);
   box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.35);
+}
+
+.admin-root .admin-seg button.admin-seg__btn--chart {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.28);
+}
+
+.admin-root .admin-seg button.admin-seg__btn--chart:hover {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.admin-root .admin-seg button.admin-seg__btn--chart[aria-pressed="true"] {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55);
 }
 
 .admin-root .admin-filter-date-row {
@@ -2206,6 +2430,11 @@
   width: 100%;
 }
 
+.admin-root .admin-panel-head .admin-date-field,
+.admin-root .admin-toolbar-row .admin-date-field {
+  width: auto;
+}
+
 .admin-root .admin-date-field--inline {
   width: auto;
 }
@@ -2472,19 +2701,21 @@
 }
 
 .admin-pop--cal {
+  width: max-content;
   min-width: 0;
-  padding: 0.55rem 0.55rem 0.45rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.5rem;
 }
 
 .admin-pop--cal .rdp-root,
 .admin-date-cal--rdp .rdp-root {
   --rdp-accent-color: #c4a35a;
   --rdp-accent-background-color: rgba(196, 163, 90, 0.18);
-  --rdp-day-height: 34px;
-  --rdp-day-width: 34px;
-  --rdp-day_button-height: 32px;
-  --rdp-day_button-width: 32px;
-  --rdp-day_button-border-radius: 8px;
+  --rdp-day-height: 28px;
+  --rdp-day-width: 28px;
+  --rdp-day_button-height: 26px;
+  --rdp-day_button-width: 26px;
+  --rdp-day_button-border-radius: 6px;
   --rdp-selected-border: 2px solid #c4a35a;
   --rdp-today-color: #c4a35a;
   --rdp-range_middle-background-color: rgba(196, 163, 90, 0.18);
@@ -2493,11 +2724,12 @@
   --rdp-range_end-color: #1a1510;
   --rdp-range_start-date-background-color: #c4a35a;
   --rdp-range_end-date-background-color: #c4a35a;
-  --rdp-nav_button-height: 1.85rem;
-  --rdp-nav_button-width: 1.85rem;
-  --rdp-nav-height: 2.15rem;
+  --rdp-nav_button-height: 1.4rem;
+  --rdp-nav_button-width: 1.4rem;
+  --rdp-nav-height: 1.6rem;
   --rdp-outside-opacity: 0.35;
   color: #e8eaef;
+  font-size: 0.74rem;
 }
 
 .admin-pop--cal .rdp-month_caption,
@@ -2508,8 +2740,49 @@
 
 .admin-pop--cal .rdp-weekday,
 .admin-date-cal--rdp .rdp-weekday {
+  padding: 0.3rem 0;
+  border-bottom: 0;
   font-size: 0.68rem;
   color: #8b92a8;
+}
+
+/* Глобальные стили таблиц админки (.admin-root td/th) распирают сетку DayPicker:
+   padding ячеек и width: 100% у таблицы вытесняли сб/вс за пределы попапа. */
+.admin-pop--cal .rdp-month_grid,
+.admin-date-cal--rdp .rdp-month_grid {
+  width: auto;
+  table-layout: fixed;
+  font-size: 0.78rem;
+}
+
+.admin-pop--cal .rdp-month_grid th,
+.admin-pop--cal .rdp-month_grid td,
+.admin-date-cal--rdp .rdp-month_grid th,
+.admin-date-cal--rdp .rdp-month_grid td {
+  padding: 0;
+  border: 0;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.admin-pop--cal .rdp-day_button,
+.admin-date-cal--rdp .rdp-day_button {
+  margin-inline: auto;
+}
+
+.admin-pop--cal .rdp-nav_button:focus-visible,
+.admin-pop--cal .rdp-day_button:focus-visible,
+.admin-date-cal--rdp .rdp-nav_button:focus-visible,
+.admin-date-cal--rdp .rdp-day_button:focus-visible {
+  outline: 2px solid #c4a35a;
+  outline-offset: 1px;
+}
+
+.admin-pop--cal .rdp-nav_button:focus:not(:focus-visible),
+.admin-pop--cal .rdp-day_button:focus:not(:focus-visible),
+.admin-date-cal--rdp .rdp-nav_button:focus:not(:focus-visible),
+.admin-date-cal--rdp .rdp-day_button:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .admin-date-cal--rdp .admin-pop__footer-btn {
@@ -2517,19 +2790,19 @@
 }
 
 .admin-root .admin-date-cal--compact {
-  padding: 0.35rem 0.4rem 0.3rem;
+  padding: 0;
 }
 
 .admin-root .admin-date-cal--compact .rdp-root {
-  --rdp-day-height: 22px;
-  --rdp-day-width: 22px;
-  --rdp-day_button-height: 20px;
-  --rdp-day_button-width: 20px;
-  --rdp-day_button-border-radius: 5px;
-  --rdp-nav_button-height: 1.35rem;
-  --rdp-nav_button-width: 1.35rem;
-  --rdp-nav-height: 1.55rem;
-  font-size: 0.72rem;
+  --rdp-day-height: 28px;
+  --rdp-day-width: 28px;
+  --rdp-day_button-height: 26px;
+  --rdp-day_button-width: 26px;
+  --rdp-day_button-border-radius: 6px;
+  --rdp-nav_button-height: 1.4rem;
+  --rdp-nav_button-width: 1.4rem;
+  --rdp-nav-height: 1.6rem;
+  font-size: 0.74rem;
 }
 
 .admin-root .admin-date-cal--compact .rdp-month_caption {
@@ -2675,4 +2948,19 @@
   margin: 0.25rem 0.35rem;
   background: #2a3040;
   border: 0;
+}
+
+.admin-root .admin-print-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.admin-root .admin-print-form .admin-field,
+.admin-root .admin-print-form .admin-check {
+  margin: 0;
+}
+
+.admin-root .admin-print-form .admin-modal-actions {
+  margin-top: 0;
 }
