@@ -1342,126 +1342,131 @@
   margin-top: 0.35rem;
 }
 
-.admin-root .admin-date-rail {
-  display: flex;
-  align-items: flex-end;
-  gap: 0.4rem;
-  margin-top: 0.5rem;
-  min-width: 0;
-}
-
-.admin-root .admin-date-rail__track {
+.admin-root .admin-date-cal {
   display: flex;
   flex-direction: column;
-  gap: 0.28rem;
-  min-width: 0;
-  flex: 1 1 auto;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 17.5rem;
+  margin-top: 0.35rem;
+  padding: 0.55rem 0.6rem 0.5rem;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 163, 90, 0.2);
+  background: var(--admin-surface);
 }
 
-.admin-root .admin-date-rail__caption {
+.admin-root .admin-date-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.admin-root .admin-date-cal__caption {
   margin: 0;
-  font-size: 0.66rem;
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 0.85rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--admin-muted);
+  text-transform: lowercase;
+  color: var(--admin-text);
 }
 
-.admin-root .admin-date-rail__nav {
-  flex: 0 0 2.15rem;
-  width: 2.15rem;
-  height: 2.85rem;
-  border-radius: 10px;
+.admin-root .admin-date-cal__nav {
+  flex: 0 0 2rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
   border: 1px solid var(--admin-border);
   background: var(--admin-bg);
   color: var(--admin-text);
   font: inherit;
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   line-height: 1;
   cursor: pointer;
 }
 
-.admin-root .admin-date-rail__nav:hover:not(:disabled) {
+.admin-root .admin-date-cal__nav:hover:not(:disabled) {
   border-color: var(--admin-muted);
-  background: var(--admin-surface);
+  background: var(--admin-bg);
 }
 
-.admin-root .admin-date-rail__nav:disabled {
+.admin-root .admin-date-cal__nav:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
-.admin-root .admin-date-rail__scroller {
-  display: flex;
-  align-items: center;
-  gap: 0.28rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  padding: 0.1rem 0 0.2rem;
-  min-width: 0;
-  scrollbar-width: thin;
+.admin-root .admin-date-cal__nav-spacer {
+  flex: 0 0 2rem;
+  width: 2rem;
+  height: 2rem;
 }
 
-.admin-root .admin-date-rail__tick {
-  flex: 0 0 auto;
-  padding: 0 0.45rem;
-  font-size: 0.62rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--admin-accent);
-  white-space: nowrap;
+.admin-root .admin-date-cal__week,
+.admin-root .admin-date-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.15rem;
+  text-align: center;
 }
 
-.admin-root .admin-date-cell {
+.admin-root .admin-date-cal__week span {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: var(--admin-muted);
+}
+
+.admin-root .admin-date-cal__day {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.05rem;
-  min-width: 2.55rem;
-  padding: 0.28rem 0.32rem 0.32rem;
-  border-radius: 10px;
-  border: 1px solid var(--admin-border);
-  background: var(--admin-bg);
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--admin-text);
-  cursor: pointer;
-  scroll-snap-align: start;
   font: inherit;
-}
-
-.admin-root .admin-date-cell:hover {
-  border-color: var(--admin-muted);
-  background: var(--admin-surface);
-}
-
-.admin-root .admin-date-cell__wd {
-  font-size: 0.62rem;
-  line-height: 1;
-  color: var(--admin-muted);
-  text-transform: lowercase;
-}
-
-.admin-root .admin-date-cell__num {
-  font-size: 0.92rem;
-  font-weight: 600;
+  font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  font-weight: 500;
 }
 
-.admin-root .admin-date-cell--today {
-  box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.45);
+.admin-root button.admin-date-cal__day {
+  cursor: pointer;
 }
 
-.admin-root .admin-date-cell--on {
+.admin-root button.admin-date-cal__day:hover {
+  background: var(--admin-bg);
+}
+
+.admin-root .admin-date-cal__day--empty,
+.admin-root .admin-date-cal__day--out {
+  color: var(--admin-muted);
+}
+
+.admin-root .admin-date-cal__day--out {
+  opacity: 0.45;
+}
+
+.admin-root button.admin-date-cal__day--out {
+  opacity: 0.75;
+}
+
+.admin-root .admin-date-cal__day--today:not(.admin-date-cal__day--on) {
+  box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.5);
+  color: var(--admin-accent);
+}
+
+.admin-root .admin-date-cal__day--on {
   background: var(--admin-accent);
-  border-color: rgba(196, 163, 90, 0.6);
   color: var(--admin-bg);
+  font-weight: 600;
+  opacity: 1;
 }
 
-.admin-root .admin-date-cell--on .admin-date-cell__wd {
-  color: rgba(26, 21, 16, 0.72);
+.admin-root button.admin-date-cal__day--on:hover {
+  background: var(--admin-accent);
 }
 
 .admin-root .admin-field-caption {
@@ -1745,7 +1750,7 @@
 }
 
 .admin-root .admin-filter-bar--schedule {
-  grid-template-columns: minmax(0, 1.7fr) minmax(13.5rem, 0.85fr);
+  grid-template-columns: 1fr;
 }
 
 .admin-root .admin-filter-bar__ops {
@@ -1759,7 +1764,8 @@
 
 .admin-root .admin-schedule-ops {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
 }
 
@@ -1767,14 +1773,25 @@
 .admin-root .admin-schedule-ops details > summary.btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  width: 100%;
+  gap: 0.35rem;
+  width: auto;
   box-sizing: border-box;
   justify-content: center;
 }
 
+.admin-root .admin-filter-bar--schedule .admin-filter-bar__grid {
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: none;
+  gap: 0.55rem;
+}
+
+.admin-root .admin-filter-bar--schedule .admin-filter-bar__row .admin-filter-field:last-child {
+  flex: 0 1 11.5rem;
+}
+
 .admin-root .admin-schedule-ops__menu {
-  width: 100%;
+  width: auto;
 }
 
 .admin-root .admin-schedule-ops__menu > summary {
@@ -1989,7 +2006,7 @@
   line-height: 1.4;
 }
 
-.admin-root .admin-filter-bar .admin-date-rail {
+.admin-root .admin-filter-bar .admin-date-cal {
   margin-top: 0.15rem;
 }
 
@@ -2421,9 +2438,7 @@
   min-width: 0;
 }
 
-.admin-root .admin-date-rail {
-  width: 100%;
-  max-width: 100%;
+.admin-root .admin-date-cal {
   min-width: 0;
 }
 

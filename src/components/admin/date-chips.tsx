@@ -1,13 +1,22 @@
 "use client";
 
-import { Fragment, useEffect, useRef } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  firstSessionInMonth,
   formatDateChipDay,
-  formatDateChipWeekday,
-  formatMonthGroupLabel,
-  neighborSessionDate,
+  formatMonthCaption,
+  lastSessionInMonth,
+  monthCalendarCells,
+  monthKey,
+  neighborSessionMonth,
   todayDateKey,
+  WEEKDAY_LABELS_MON,
 } from "@/components/admin/date-utils";
+
+function monthFromDate(dateKey: string, fallbackDates: string[]): string {
+  if (/^\d{4}-\d{2}/.test(dateKey)) return monthKey(dateKey);
+  return fallbackDates[0] ? monthKey(fallbackDates[0]) : monthKey(todayDateKey());
+}
 
 export function AdminDateChips({
   dates,
@@ -18,90 +27,106 @@ export function AdminDateChips({
   selectedDate: string;
   onSelectDate: (dateKey: string) => void;
 }) {
-  const scrollerRef = useRef<HTMLDivElement>(null);
   const today = todayDateKey();
-  const prevDate = neighborSessionDate(dates, selectedDate, -1);
-  const nextDate = neighborSessionDate(dates, selectedDate, 1);
-  const captionDate = dates.includes(selectedDate) ? selectedDate : dates[0]!;
-  const monthCaption = formatMonthGroupLabel(captionDate);
+  const [viewMonth, setViewMonth] = useState(() => monthFromDate(selectedDate, dates));
+  const sessionSet = useMemo(() => new Set(dates), [dates]);
 
   useEffect(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const frame = window.requestAnimationFrame(() => {
-      const selected = scroller.querySelector<HTMLElement>("[aria-pressed='true']");
-      if (!selected) return;
-      const scrollerBox = scroller.getBoundingClientRect();
-      const cellBox = selected.getBoundingClientRect();
-      const left =
-        scroller.scrollLeft +
-        (cellBox.left - scrollerBox.left) -
-        scroller.clientWidth / 2 +
-        cellBox.width / 2;
-      scroller.scrollTo({ left: Math.max(0, left), behavior: "auto" });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    setViewMonth(monthFromDate(selectedDate, dates));
   }, [selectedDate, dates]);
 
   if (dates.length === 0) return null;
 
+  const anchor = `${viewMonth}-01`;
+  const cells = monthCalendarCells(anchor);
+  const prevMonth = neighborSessionMonth(dates, viewMonth, -1);
+  const nextMonth = neighborSessionMonth(dates, viewMonth, 1);
+  const showNav = Boolean(prevMonth || nextMonth);
+
+  const goMonth = (dir: -1 | 1) => {
+    const month = dir === -1 ? prevMonth : nextMonth;
+    if (!month) return;
+    setViewMonth(month);
+    const pick =
+      dir === -1 ? lastSessionInMonth(dates, month) : firstSessionInMonth(dates, month);
+    if (pick) onSelectDate(pick);
+  };
+
   return (
-    <div className="admin-date-rail">
-      {dates.length > 1 ? (
-        <button
-          type="button"
-          className="admin-date-rail__nav"
-          disabled={!prevDate}
-          aria-label="Предыдущий день с сеансами"
-          onClick={() => prevDate && onSelectDate(prevDate)}
-        >
-          ‹
-        </button>
-      ) : null}
-      <div className="admin-date-rail__track">
-        <p className="admin-date-rail__caption">{monthCaption}</p>
-        <div
-          ref={scrollerRef}
-          className="admin-date-rail__scroller"
-          role="group"
-          aria-label="Даты с сеансами"
-        >
-          {dates.map((d, index) => {
-            const selected = d === selectedDate;
-            const isToday = d === today;
-            const monthStart = index === 0 || dates[index - 1]!.slice(0, 7) !== d.slice(0, 7);
-            return (
-              <Fragment key={d}>
-                {monthStart && index > 0 ? (
-                  <span className="admin-date-rail__tick">{formatMonthGroupLabel(d)}</span>
-                ) : null}
-                <button
-                  type="button"
-                  className={`admin-date-cell${selected ? " admin-date-cell--on" : ""}${isToday ? " admin-date-cell--today" : ""}`}
-                  aria-pressed={selected}
-                  aria-current={isToday ? "date" : undefined}
-                  aria-label={d}
-                  onClick={() => onSelectDate(d)}
-                >
-                  <span className="admin-date-cell__wd">{formatDateChipWeekday(d)}</span>
-                  <span className="admin-date-cell__num">{formatDateChipDay(d)}</span>
-                </button>
-              </Fragment>
-            );
-          })}
-        </div>
+    <div className="admin-date-cal" role="group" aria-label="Календарь дат с сеансами">
+      <div className="admin-date-cal__head">
+        {showNav ? (
+          <button
+            type="button"
+            className="admin-date-cal__nav"
+            disabled={!prevMonth}
+            aria-label="Предыдущий месяц с сеансами"
+            onClick={() => goMonth(-1)}
+          >
+            ‹
+          </button>
+        ) : (
+          <span className="admin-date-cal__nav-spacer" aria-hidden />
+        )}
+        <p className="admin-date-cal__caption">{formatMonthCaption(anchor)}</p>
+        {showNav ? (
+          <button
+            type="button"
+            className="admin-date-cal__nav"
+            disabled={!nextMonth}
+            aria-label="Следующий месяц с сеансами"
+            onClick={() => goMonth(1)}
+          >
+            ›
+          </button>
+        ) : (
+          <span className="admin-date-cal__nav-spacer" aria-hidden />
+        )}
       </div>
-      {dates.length > 1 ? (
-        <button
-          type="button"
-          className="admin-date-rail__nav"
-          disabled={!nextDate}
-          aria-label="Следующий день с сеансами"
-          onClick={() => nextDate && onSelectDate(nextDate)}
-        >
-          ›
-        </button>
-      ) : null}
+      <div className="admin-date-cal__week" aria-hidden="true">
+        {WEEKDAY_LABELS_MON.map((wd) => (
+          <span key={wd}>{wd}</span>
+        ))}
+      </div>
+      <div className="admin-date-cal__grid">
+        {cells.map((cell) => {
+          const hasSession = sessionSet.has(cell.key);
+          const selected = cell.key === selectedDate;
+          const isToday = cell.key === today;
+          const dayNum = formatDateChipDay(cell.key);
+          const className = [
+            "admin-date-cal__day",
+            cell.inMonth ? "" : "admin-date-cal__day--out",
+            hasSession ? "" : "admin-date-cal__day--empty",
+            selected ? "admin-date-cal__day--on" : "",
+            isToday ? "admin-date-cal__day--today" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+
+          if (!hasSession) {
+            return (
+              <span key={cell.key} className={className} aria-hidden={!cell.inMonth}>
+                {dayNum}
+              </span>
+            );
+          }
+
+          return (
+            <button
+              key={cell.key}
+              type="button"
+              className={className}
+              aria-pressed={selected}
+              aria-current={isToday ? "date" : undefined}
+              aria-label={cell.key}
+              onClick={() => onSelectDate(cell.key)}
+            >
+              {dayNum}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

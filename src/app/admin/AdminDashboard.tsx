@@ -2823,26 +2823,25 @@ export default function AdminDashboard() {
               </div>
 
               <div className="admin-filter-bar__grid">
-                <label className="admin-filter-field admin-filter-field--wide">
-                  <span className="admin-filter-label">Событие</span>
-                  <AdminSelect
-                    value={scheduleKindFilter}
-                    onChange={(v) => setScheduleKindFilter(v as ScheduleKindFilter)}
-                    aria-label="Фильтр по каналу продажи"
-                    disabled={!slotsData}
-                    options={[
-                      { value: "all", label: "Все события" },
-                      ...SLOT_KIND_CHOICES.map((k) => ({
-                        value: k,
-                        label: slotSalesChannelLabel(k),
-                      })),
-                    ]}
-                  />
-                </label>
-
-                <div className="admin-filter-field admin-filter-field--dates">
-                  <span className="admin-filter-label">Дата сеансов</span>
-                  <div className="admin-filter-date-row">
+                <div className="admin-filter-bar__row">
+                  <label className="admin-filter-field admin-filter-field--grow">
+                    <span className="admin-filter-label">Событие</span>
+                    <AdminSelect
+                      value={scheduleKindFilter}
+                      onChange={(v) => setScheduleKindFilter(v as ScheduleKindFilter)}
+                      aria-label="Фильтр по каналу продажи"
+                      disabled={!slotsData}
+                      options={[
+                        { value: "all", label: "Все события" },
+                        ...SLOT_KIND_CHOICES.map((k) => ({
+                          value: k,
+                          label: slotSalesChannelLabel(k),
+                        })),
+                      ]}
+                    />
+                  </label>
+                  <div className="admin-filter-field">
+                    <span className="admin-filter-label">Дата</span>
                     <AdminDateField
                       value={selectedDate}
                       onChange={setSelectedDate}
@@ -2851,101 +2850,94 @@ export default function AdminDashboard() {
                       aria-label="Дата сеансов"
                     />
                   </div>
-                  {scheduleDateOptions.length > 0 ? (
-                    <AdminDateChips
-                      dates={scheduleDateOptions}
-                      selectedDate={selectedDate}
-                      onSelectDate={setSelectedDate}
-                    />
-                  ) : slotsData ? (
-                    <p className="admin-filter-note">
-                      {scheduleKindFilter === "all" ?
-                        "Нет сеансов — создайте через действия справа."
-                      : `Нет сеансов для «${slotSalesChannelLabel(scheduleKindFilter)}».`}
-                    </p>
-                  ) : (
-                    <p className="admin-filter-note">
-                      {loading ? "Загружаем список сеансов…" : "Нажмите «Обновить», чтобы загрузить даты."}
-                    </p>
-                  )}
+                </div>
+                {scheduleDateOptions.length > 0 ? (
+                  <AdminDateChips
+                    dates={scheduleDateOptions}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                  />
+                ) : slotsData ? (
+                  <p className="admin-filter-note">
+                    {scheduleKindFilter === "all" ?
+                      "Нет сеансов — создайте кнопками ниже."
+                    : `Нет сеансов для «${slotSalesChannelLabel(scheduleKindFilter)}».`}
+                  </p>
+                ) : (
+                  <p className="admin-filter-note">
+                    {loading ? "Загружаем список сеансов…" : "Нажмите «Обновить», чтобы загрузить даты."}
+                  </p>
+                )}
+                <div className="admin-schedule-ops">
+                  <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
+                    <Plus size={15} strokeWidth={2} aria-hidden />
+                    Один сеанс
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-compact"
+                    onClick={() => setModal({ type: "slot-bulk" })}
+                    disabled={!slotsData}
+                  >
+                    + Группа
+                  </button>
+                  <AdminActionMenu
+                    triggerClassName="btn btn-secondary btn-compact"
+                    label="Создать"
+                    items={[
+                      { type: "item", label: "Night of Museums", onSelect: () => setModal({ type: "slot-night" }) },
+                      { type: "item", label: "Белые ночи 18+", onSelect: () => setModal({ type: "slot-belye-nochi" }) },
+                    ]}
+                  />
+                  <AdminActionMenu
+                    triggerClassName="btn btn-secondary btn-compact"
+                    label="Места"
+                    items={[
+                      { type: "item", label: "Сады 20 окт", onSelect: () => void openGardensSales("2026-10-20", "20:00") },
+                      { type: "item", label: "Сады 7 ноя", onSelect: () => void openGardensSales("2026-11-07", "21:00") },
+                      { type: "item", label: "Вивальди 13 окт", onSelect: () => void openVivaldiHall("2026-10-13", "sale") },
+                      { type: "item", label: "Вивальди 26 окт", onSelect: () => void openVivaldiHall("2026-10-26", "sale") },
+                      ...HALL_EVENTS.map((event) => ({
+                        type: "item" as const,
+                        label: event.title,
+                        onSelect: () => void openVivaldiHall(event.date, "sale", event.kind),
+                      })),
+                    ]}
+                  />
+                  <AdminActionMenu
+                    triggerClassName="btn btn-secondary btn-compact"
+                    label="Пригласительные"
+                    items={[
+                      { type: "item", label: "Вивальди 13 окт", onSelect: () => void openVivaldiHall("2026-10-13", "invite") },
+                      { type: "item", label: "Вивальди 26 окт", onSelect: () => void openVivaldiHall("2026-10-26", "invite") },
+                      ...HALL_EVENTS.map((event) => ({
+                        type: "item" as const,
+                        label: event.title,
+                        onSelect: () => void openVivaldiHall(event.date, "invite", event.kind),
+                      })),
+                    ]}
+                  />
+                  <AdminActionMenu
+                    triggerClassName="btn btn-secondary btn-compact"
+                    label="Витрина"
+                    items={ADMIN_TICKET_STOREFRONTS.map((item) => ({
+                      type: "link" as const,
+                      href: item.href,
+                      label: item.label,
+                    }))}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-compact"
+                    disabled={!slotsData || loading || slotsForSelectedDate.length === 0}
+                    title="Удаляются только слоты без заказов за выбранную дату"
+                    onClick={() => void deleteSlotsForSelectedDate()}
+                  >
+                    Удалить за дату
+                  </button>
                 </div>
               </div>
             </div>
-
-            <aside className="admin-filter-bar__ops">
-              <p className="admin-filter-bar__kicker">Действия</p>
-              <div className="admin-schedule-ops">
-                <button type="button" className="btn" onClick={() => setModal({ type: "slot-single" })}>
-                  <Plus size={15} strokeWidth={2} aria-hidden />
-                  Один сеанс
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setModal({ type: "slot-bulk" })}
-                  disabled={!slotsData}
-                >
-                  + Группа на день
-                </button>
-                <AdminActionMenu
-                  triggerClassName="btn btn-secondary"
-                  label="Создать мероприятие"
-                  items={[
-                    { type: "item", label: "Night of Museums", onSelect: () => setModal({ type: "slot-night" }) },
-                    { type: "item", label: "Белые ночи 18+", onSelect: () => setModal({ type: "slot-belye-nochi" }) },
-                  ]}
-                />
-                <AdminActionMenu
-                  triggerClassName="btn btn-secondary"
-                  label="Места"
-                  items={[
-                    { type: "item", label: "Сады 20 окт", onSelect: () => void openGardensSales("2026-10-20", "20:00") },
-                    { type: "item", label: "Сады 7 ноя", onSelect: () => void openGardensSales("2026-11-07", "21:00") },
-                    { type: "item", label: "Вивальди 13 окт", onSelect: () => void openVivaldiHall("2026-10-13", "sale") },
-                    { type: "item", label: "Вивальди 26 окт", onSelect: () => void openVivaldiHall("2026-10-26", "sale") },
-                    ...HALL_EVENTS.map((event) => ({
-                      type: "item" as const,
-                      label: event.title,
-                      onSelect: () => void openVivaldiHall(event.date, "sale", event.kind),
-                    })),
-                  ]}
-                />
-                <AdminActionMenu
-                  triggerClassName="btn btn-secondary"
-                  label="Пригласительные"
-                  items={[
-                    { type: "item", label: "Вивальди 13 окт", onSelect: () => void openVivaldiHall("2026-10-13", "invite") },
-                    { type: "item", label: "Вивальди 26 окт", onSelect: () => void openVivaldiHall("2026-10-26", "invite") },
-                    ...HALL_EVENTS.map((event) => ({
-                      type: "item" as const,
-                      label: event.title,
-                      onSelect: () => void openVivaldiHall(event.date, "invite", event.kind),
-                    })),
-                  ]}
-                />
-                <AdminActionMenu
-                  triggerClassName="btn btn-secondary"
-                  label="Открыть витрину"
-                  items={ADMIN_TICKET_STOREFRONTS.map((item) => ({
-                    type: "link" as const,
-                    href: item.href,
-                    label: item.label,
-                  }))}
-                />
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  disabled={!slotsData || loading || slotsForSelectedDate.length === 0}
-                  title="Удаляются только слоты без заказов за выбранную дату"
-                  onClick={() => void deleteSlotsForSelectedDate()}
-                >
-                  Удалить все за дату
-                </button>
-              </div>
-              <p className="admin-filter-bar__mode-hint">
-                Сеанс открывается строкой. «Удалить все за дату» снимает только пустые слоты.
-              </p>
-            </aside>
           </div>
           {!slotsData ? (
             <div className="admin-empty admin-empty--compact">
