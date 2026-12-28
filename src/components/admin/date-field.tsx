@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Calendar, ChevronDown } from "lucide-react";
 import { DayPicker, type DateRange } from "react-day-picker";
@@ -8,6 +8,7 @@ import { ru } from "react-day-picker/locale";
 import {
   formatDateKeyShort,
   formatDateRangeLabel,
+  formatMonthCaption,
   parseYmd,
   toYmd,
   todayDateKey,
@@ -18,6 +19,10 @@ function sessionDatesToModifiers(sessionDates?: string[]) {
   const days = sessionDates.map(parseYmd).filter((d): d is Date => d != null);
   return days.length > 0 ? { session: days } : undefined;
 }
+
+const calFormatters = {
+  formatCaption: (month: Date) => formatMonthCaption(month),
+};
 
 type DateFieldProps = {
   id?: string;
@@ -30,6 +35,8 @@ type DateFieldProps = {
   placeholder?: string;
   sessionDates?: string[];
   todayAction?: boolean;
+  /** Квадратный календарь сразу, без выпадашки. */
+  inline?: boolean;
   "aria-label"?: string;
 };
 
@@ -44,6 +51,7 @@ export function AdminDateField({
   placeholder = "Дата",
   sessionDates,
   todayAction,
+  inline,
   "aria-label": ariaLabel,
 }: DateFieldProps) {
   const autoId = useId();
@@ -54,60 +62,88 @@ export function AdminDateField({
   const current = controlled ? value : internal;
   const selected = current ? parseYmd(current) : undefined;
   const modifiers = sessionDatesToModifiers(sessionDates);
+  const [month, setMonth] = useState<Date>(selected ?? new Date());
+
+  useEffect(() => {
+    const next = current ? parseYmd(current) : undefined;
+    if (next) setMonth(next);
+  }, [current]);
 
   function setYmd(next: string) {
     if (!controlled) setInternal(next);
     onChange?.(next);
   }
 
+  const picker = (
+    <DayPicker
+      mode="single"
+      locale={ru}
+      weekStartsOn={1}
+      selected={selected}
+      month={month}
+      onMonthChange={setMonth}
+      onSelect={(day) => {
+        if (!day) return;
+        setYmd(toYmd(day));
+        if (!inline) setOpen(false);
+      }}
+      modifiers={modifiers}
+      modifiersClassNames={modifiers ? { session: "admin-cal-day--session" } : undefined}
+      formatters={calFormatters}
+    />
+  );
+
+  const todayBtn = todayAction ? (
+    <button
+      type="button"
+      className="admin-pop__footer-btn"
+      disabled={disabled}
+      onClick={() => {
+        setYmd(todayDateKey());
+        if (!inline) setOpen(false);
+      }}
+    >
+      Сегодня
+    </button>
+  ) : null;
+
   return (
-    <div className="admin-date-field">
+    <div className={`admin-date-field${inline ? " admin-date-field--inline" : ""}`}>
       {name ? <input type="hidden" id={fieldId} name={name} value={current} required={required} /> : null}
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger asChild>
-          <button
-            type="button"
-            className="admin-combo"
-            disabled={disabled}
-            aria-label={ariaLabel ?? placeholder}
-            aria-controls={name ? undefined : fieldId}
+      {inline ? (
+        <div className="admin-date-cal admin-date-cal--rdp" role="group" aria-label={ariaLabel ?? placeholder}>
+          {picker}
+          {todayBtn}
+        </div>
+      ) : (
+        <Popover.Root open={open} onOpenChange={setOpen}>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              className="admin-combo"
+              disabled={disabled}
+              aria-label={ariaLabel ?? placeholder}
+              aria-controls={name ? undefined : fieldId}
+            >
+              <Calendar size={15} strokeWidth={1.75} aria-hidden />
+              <span className="admin-combo__value">{current ? formatDateKeyShort(current) : placeholder}</span>
+              <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal
+            container={
+              typeof document !== "undefined" ?
+                (document.querySelector<HTMLElement>(".admin-root") ?? undefined)
+              : undefined
+            }
           >
-            <Calendar size={15} strokeWidth={1.75} aria-hidden />
-            <span className="admin-combo__value">{current ? formatDateKeyShort(current) : placeholder}</span>
-            <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
-          </button>
-        </Popover.Trigger>
-        <Popover.Portal container={typeof document !== "undefined" ? document.querySelector<HTMLElement>(".admin-root") ?? undefined : undefined}>
-          <Popover.Content className="admin-pop admin-pop--cal" align="start" sideOffset={6}>
-            <DayPicker
-              mode="single"
-              locale={ru}
-              weekStartsOn={1}
-              selected={selected}
-              defaultMonth={selected}
-              onSelect={(day) => {
-                if (!day) return;
-                setYmd(toYmd(day));
-                setOpen(false);
-              }}
-              modifiers={modifiers}
-              modifiersClassNames={modifiers ? { session: "admin-cal-day--session" } : undefined}
-            />
-            {todayAction ? (
-              <button
-                type="button"
-                className="admin-pop__footer-btn"
-                onClick={() => {
-                  setYmd(todayDateKey());
-                  setOpen(false);
-                }}
-              >
-                Сегодня
-              </button>
-            ) : null}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+            <Popover.Content className="admin-pop admin-pop--cal" align="start" sideOffset={6}>
+              {picker}
+              {todayBtn}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
     </div>
   );
 }
@@ -149,7 +185,13 @@ export function AdminDateRangeField({
           <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
         </button>
       </Popover.Trigger>
-      <Popover.Portal container={typeof document !== "undefined" ? document.querySelector<HTMLElement>(".admin-root") ?? undefined : undefined}>
+      <Popover.Portal
+        container={
+          typeof document !== "undefined" ?
+            (document.querySelector<HTMLElement>(".admin-root") ?? undefined)
+          : undefined
+        }
+      >
         <Popover.Content className="admin-pop admin-pop--cal" align="start" sideOffset={6}>
           <DayPicker
             mode="range"
@@ -164,6 +206,7 @@ export function AdminDateRangeField({
               onChange(nextFrom, nextTo);
               if (range.to) setOpen(false);
             }}
+            formatters={calFormatters}
           />
         </Popover.Content>
       </Popover.Portal>

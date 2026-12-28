@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
-import { AdminDateChips } from "@/components/admin/date-chips";
+import { AdminDateField } from "@/components/admin/date-field";
 import type {
   OccupancyResponse,
   OccupancySlot,
@@ -233,7 +233,13 @@ export function OccupancyBoard({
           </div>
 
           {data && data.days.length > 0 && selectedDate ? (
-            <AdminDateChips dates={data.days} selectedDate={selectedDate} onSelectDate={onSelectDate} />
+            <AdminDateField
+              inline
+              value={selectedDate}
+              onChange={onSelectDate}
+              sessionDates={data.days}
+              aria-label="Дата загрузки"
+            />
           ) : null}
         </div>
 

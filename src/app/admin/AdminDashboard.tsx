@@ -4,7 +4,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import dynamic from "next/dynamic";
 import { Plus, RefreshCw } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
-import { AdminDateChips } from "@/components/admin/date-chips";
 import { AdminDateField, AdminDateRangeField } from "@/components/admin/date-field";
 import { AdminSelect } from "@/components/admin/select";
 import { formatDateKeyShort, formatDateRangeLabel, todayDateKey } from "@/components/admin/date-utils";
@@ -2840,34 +2839,26 @@ export default function AdminDashboard() {
                       ]}
                     />
                   </label>
-                  <div className="admin-filter-field">
-                    <span className="admin-filter-label">Дата</span>
-                    <AdminDateField
-                      value={selectedDate}
-                      onChange={setSelectedDate}
-                      sessionDates={scheduleDateOptions}
-                      todayAction
-                      aria-label="Дата сеансов"
-                    />
-                  </div>
                 </div>
-                {scheduleDateOptions.length > 0 ? (
-                  <AdminDateChips
-                    dates={scheduleDateOptions}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                  />
-                ) : slotsData ? (
+                <AdminDateField
+                  inline
+                  value={selectedDate}
+                  onChange={setSelectedDate}
+                  sessionDates={scheduleDateOptions}
+                  todayAction
+                  aria-label="Дата сеансов"
+                />
+                {slotsData && scheduleDateOptions.length === 0 ? (
                   <p className="admin-filter-note">
                     {scheduleKindFilter === "all" ?
                       "Нет сеансов — создайте кнопками ниже."
                     : `Нет сеансов для «${slotSalesChannelLabel(scheduleKindFilter)}».`}
                   </p>
-                ) : (
+                ) : !slotsData ? (
                   <p className="admin-filter-note">
                     {loading ? "Загружаем список сеансов…" : "Нажмите «Обновить», чтобы загрузить даты."}
                   </p>
-                )}
+                ) : null}
                 <div className="admin-schedule-ops">
                   <button type="button" className="btn btn-compact" onClick={() => setModal({ type: "slot-single" })}>
                     <Plus size={15} strokeWidth={2} aria-hidden />
@@ -3127,22 +3118,14 @@ export default function AdminDashboard() {
                     <span className="admin-filter-label">
                       {statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
                     </span>
-                    <div className="admin-filter-date-row">
-                      <AdminDateField
-                        value={selectedDate}
-                        onChange={setSelectedDate}
-                        sessionDates={statsDateBy === "slot" ? statsDateOptions : undefined}
-                        todayAction
-                        aria-label={statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
-                      />
-                    </div>
-                    {statsDateBy === "slot" && statsDateOptions.length > 0 ? (
-                      <AdminDateChips
-                        dates={statsDateOptions}
-                        selectedDate={selectedDate}
-                        onSelectDate={setSelectedDate}
-                      />
-                    ) : null}
+                    <AdminDateField
+                      inline
+                      value={selectedDate}
+                      onChange={setSelectedDate}
+                      sessionDates={statsDateBy === "slot" ? statsDateOptions : undefined}
+                      todayAction
+                      aria-label={statsDateBy === "purchase" ? "Дата покупки" : "Дата сеансов"}
+                    />
                   </div>
                 ) : statsPeriod === "custom" ? (
                   <div className="admin-filter-field admin-filter-field--dates">

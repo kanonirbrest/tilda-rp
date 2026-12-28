@@ -1331,142 +1331,17 @@
   background: var(--admin-surface);
 }
 
-.admin-root .admin-date-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.65rem;
-}
-
-.admin-root .admin-date-chips--flush {
-  margin-top: 0.35rem;
-}
-
 .admin-root .admin-date-cal {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  width: 100%;
-  max-width: 17.5rem;
-  margin-top: 0.35rem;
+  gap: 0.35rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.15rem;
   padding: 0.55rem 0.6rem 0.5rem;
   border-radius: 12px;
   border: 1px solid rgba(196, 163, 90, 0.2);
   background: var(--admin-surface);
-}
-
-.admin-root .admin-date-cal__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.admin-root .admin-date-cal__caption {
-  margin: 0;
-  flex: 1 1 auto;
-  text-align: center;
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-transform: lowercase;
-  color: var(--admin-text);
-}
-
-.admin-root .admin-date-cal__nav {
-  flex: 0 0 2rem;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 8px;
-  border: 1px solid var(--admin-border);
-  background: var(--admin-bg);
-  color: var(--admin-text);
-  font: inherit;
-  font-size: 1.15rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.admin-root .admin-date-cal__nav:hover:not(:disabled) {
-  border-color: var(--admin-muted);
-  background: var(--admin-bg);
-}
-
-.admin-root .admin-date-cal__nav:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.admin-root .admin-date-cal__nav-spacer {
-  flex: 0 0 2rem;
-  width: 2rem;
-  height: 2rem;
-}
-
-.admin-root .admin-date-cal__week,
-.admin-root .admin-date-cal__grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.15rem;
-  text-align: center;
-}
-
-.admin-root .admin-date-cal__week span {
-  font-size: 0.68rem;
-  line-height: 1.4;
-  color: var(--admin-muted);
-}
-
-.admin-root .admin-date-cal__day {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--admin-text);
-  font: inherit;
-  font-size: 0.82rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-
-.admin-root button.admin-date-cal__day {
-  cursor: pointer;
-}
-
-.admin-root button.admin-date-cal__day:hover {
-  background: var(--admin-bg);
-}
-
-.admin-root .admin-date-cal__day--empty,
-.admin-root .admin-date-cal__day--out {
-  color: var(--admin-muted);
-}
-
-.admin-root .admin-date-cal__day--out {
-  opacity: 0.45;
-}
-
-.admin-root button.admin-date-cal__day--out {
-  opacity: 0.75;
-}
-
-.admin-root .admin-date-cal__day--today:not(.admin-date-cal__day--on) {
-  box-shadow: inset 0 0 0 1px rgba(196, 163, 90, 0.5);
-  color: var(--admin-accent);
-}
-
-.admin-root .admin-date-cal__day--on {
-  background: var(--admin-accent);
-  color: var(--admin-bg);
-  font-weight: 600;
-  opacity: 1;
-}
-
-.admin-root button.admin-date-cal__day--on:hover {
-  background: var(--admin-accent);
 }
 
 .admin-root .admin-field-caption {
@@ -1786,8 +1661,8 @@
   gap: 0.55rem;
 }
 
-.admin-root .admin-filter-bar--schedule .admin-filter-bar__row .admin-filter-field:last-child {
-  flex: 0 1 11.5rem;
+.admin-root .admin-filter-bar--schedule .admin-filter-bar__row .admin-filter-field--grow {
+  flex: 1 1 auto;
 }
 
 .admin-root .admin-schedule-ops__menu {
@@ -2216,6 +2091,10 @@
   width: 100%;
 }
 
+.admin-root .admin-date-field--inline {
+  width: auto;
+}
+
 .admin-root .admin-menu-trigger {
   display: inline-flex;
   align-items: center;
@@ -2482,7 +2361,8 @@
   padding: 0.55rem 0.55rem 0.45rem;
 }
 
-.admin-pop--cal .rdp-root {
+.admin-pop--cal .rdp-root,
+.admin-date-cal--rdp .rdp-root {
   --rdp-accent-color: #c4a35a;
   --rdp-accent-background-color: rgba(196, 163, 90, 0.18);
   --rdp-day-height: 34px;
@@ -2505,14 +2385,20 @@
   color: #e8eaef;
 }
 
-.admin-pop--cal .rdp-month_caption {
+.admin-pop--cal .rdp-month_caption,
+.admin-date-cal--rdp .rdp-month_caption {
   font-size: 0.85rem;
   font-weight: 600;
 }
 
-.admin-pop--cal .rdp-weekday {
+.admin-pop--cal .rdp-weekday,
+.admin-date-cal--rdp .rdp-weekday {
   font-size: 0.68rem;
   color: #8b92a8;
+}
+
+.admin-date-cal--rdp .admin-pop__footer-btn {
+  margin-top: 0.15rem;
 }
 
 .admin-cal-day--session:not(.rdp-selected) .rdp-day_button {
