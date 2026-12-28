@@ -2778,76 +2778,74 @@ export default function AdminDashboard() {
       {tab === "schedule" ? (
         <section className="admin-panel admin-panel--tight" id="tab-schedule" aria-label="Сеансы по дате">
           <div className="admin-filter-bar admin-filter-bar--schedule">
-            <div className="admin-filter-bar__main">
-              <div className="admin-filter-bar__top">
-                <div className="admin-filter-bar__intro">
-                  <p className="admin-filter-bar__kicker">Мероприятие</p>
-                  <p className="admin-filter-bar__status">
-                    {slotsData ?
-                      [
-                        slotsData.timezone,
-                        formatDateKeyShort(selectedDate),
-                        scheduleKindFilter === "all" ? null : slotSalesChannelLabel(scheduleKindFilter),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : loading ?
-                      "Загрузка…"
-                    : "Список сеансов не загружен"}
-                  </p>
-                </div>
-                <div className="admin-filter-bar__actions">
-                  <label className="admin-check">
-                    <input
-                      type="checkbox"
-                      checked={showInactive}
-                      onChange={(e) => {
-                        const v = e.target.checked;
-                        setShowInactive(v);
-                        void loadSlots({ inactive: v });
-                      }}
-                    />
-                    Неактивные
-                  </label>
-                  <button
-                    type="button"
-                    className="admin-icon-btn"
-                    onClick={() => void loadSlots()}
-                    disabled={loading}
-                    aria-label="Обновить"
-                  >
-                    <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
-                  </button>
-                </div>
+            <div className="admin-filter-bar__top">
+              <div className="admin-filter-bar__intro">
+                <p className="admin-filter-bar__kicker">Мероприятие</p>
+                <p className="admin-filter-bar__status">
+                  {slotsData ?
+                    [
+                      slotsData.timezone,
+                      formatDateKeyShort(selectedDate),
+                      scheduleKindFilter === "all" ? null : slotSalesChannelLabel(scheduleKindFilter),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : loading ?
+                    "Загрузка…"
+                  : "Список сеансов не загружен"}
+                </p>
               </div>
+              <div className="admin-filter-bar__actions">
+                <label className="admin-check">
+                  <input
+                    type="checkbox"
+                    checked={showInactive}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      setShowInactive(v);
+                      void loadSlots({ inactive: v });
+                    }}
+                  />
+                  Неактивные
+                </label>
+                <button
+                  type="button"
+                  className="admin-icon-btn"
+                  onClick={() => void loadSlots()}
+                  disabled={loading}
+                  aria-label="Обновить"
+                >
+                  <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
+                </button>
+              </div>
+            </div>
 
-              <div className="admin-filter-bar__grid">
-                <div className="admin-filter-bar__row">
-                  <label className="admin-filter-field admin-filter-field--grow">
-                    <span className="admin-filter-label">Событие</span>
-                    <AdminSelect
-                      value={scheduleKindFilter}
-                      onChange={(v) => setScheduleKindFilter(v as ScheduleKindFilter)}
-                      aria-label="Фильтр по каналу продажи"
-                      disabled={!slotsData}
-                      options={[
-                        { value: "all", label: "Все события" },
-                        ...SLOT_KIND_CHOICES.map((k) => ({
-                          value: k,
-                          label: slotSalesChannelLabel(k),
-                        })),
-                      ]}
-                    />
-                  </label>
-                </div>
-                <AdminDateField
-                  inline
-                  value={selectedDate}
-                  onChange={setSelectedDate}
-                  sessionDates={scheduleDateOptions}
-                  todayAction
-                  aria-label="Дата сеансов"
-                />
+            <div className="admin-schedule-layout">
+              <AdminDateField
+                inline
+                value={selectedDate}
+                onChange={setSelectedDate}
+                sessionDates={scheduleDateOptions}
+                todayAction
+                aria-label="Дата сеансов"
+              />
+              <div className="admin-schedule-layout__side">
+                <label className="admin-filter-field">
+                  <span className="admin-filter-label">Событие</span>
+                  <AdminSelect
+                    value={scheduleKindFilter}
+                    onChange={(v) => setScheduleKindFilter(v as ScheduleKindFilter)}
+                    aria-label="Фильтр по каналу продажи"
+                    disabled={!slotsData}
+                    options={[
+                      { value: "all", label: "Все события" },
+                      ...SLOT_KIND_CHOICES.map((k) => ({
+                        value: k,
+                        label: slotSalesChannelLabel(k),
+                      })),
+                    ]}
+                  />
+                </label>
                 {slotsData && scheduleDateOptions.length === 0 ? (
                   <p className="admin-filter-note">
                     {scheduleKindFilter === "all" ?
