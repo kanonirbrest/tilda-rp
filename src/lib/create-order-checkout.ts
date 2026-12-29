@@ -23,6 +23,7 @@ import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import { extraOccupancyForSlot } from "@/lib/slot-external-occupancy";
 import { seatsHeldForSlot } from "@/lib/slot-order-line-stats";
 import { testPayAmountCents } from "@/lib/test-pay-email";
+import { formatWallDateTimeRu } from "@/lib/exhibition-time";
 import {
   ensureDomRozhdestvaBuiltInPromo,
 } from "@/lib/dom-rozhdestva/ensure-promo";
@@ -236,7 +237,7 @@ export async function createOrderCheckout(
         description:
           slot.giftOpenDate ?
             slot.title
-          : `${slot.title} — ${slot.startsAt.toISOString()}`,
+          : `${slot.title} — ${formatWallDateTimeRu(slot.startsAt)}`,
         customerEmail: email.trim(),
         customerName: name,
         publicBaseUrl,

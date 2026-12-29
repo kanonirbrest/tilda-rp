@@ -190,6 +190,14 @@ function padTime(s: string): string {
   return `${m[1]!.padStart(2, "0")}:${m[2]}`;
 }
 
+/** Дата-время в поясе выставки для внешних описаний (bePaid и т.п.): «2 января 2027, 21:00». */
+export function formatWallDateTimeRu(
+  d: Date,
+  tz: string = getExhibitionTimezone(),
+): string {
+  return `${formatDateKeyRu(dateKeyInTz(d, tz))}, ${timeKeyInTz(d, tz)}`;
+}
+
 /** Календарный ключ YYYY-MM-DD → «1 ноября 2026» (без сдвига пояса). */
 export function formatDateKeyRu(dateYmd: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateYmd.trim());

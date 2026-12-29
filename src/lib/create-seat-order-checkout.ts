@@ -21,6 +21,7 @@ import { ensureVivaldiComplimentaryPromo } from "@/lib/vivaldi/ensure-promo";
 import { vivaldiVolumeDiscountCents } from "@/lib/vivaldi/pricing";
 import { vivaldiDateForStartsAt, vivaldiVolumeDiscountApplies } from "@/lib/vivaldi/schedule";
 import { testPayAmountCents } from "@/lib/test-pay-email";
+import { formatWallDateTimeRu } from "@/lib/exhibition-time";
 import {
   expireStalePendingOrdersAndReleaseSeats,
 } from "@/lib/expire-pending-orders";
@@ -238,7 +239,7 @@ export async function createSeatOrderCheckout(
         orderId,
         amountCents: chargedAmountCents,
         currency: slot.currency,
-        description: `${slot.title} — ${slot.startsAt.toISOString()}`,
+        description: `${slot.title} — ${formatWallDateTimeRu(slot.startsAt)}`,
         customerEmail: email.trim(),
         customerName: name,
         publicBaseUrl,
