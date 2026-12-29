@@ -79,8 +79,8 @@ function filenameFromDisposition(header: string | null, fallback: string): strin
   return m?.[1] ?? fallback;
 }
 
-export function PrintTicketsAdmin() {
-  const [q, setQ] = useState("");
+export function PrintTicketsAdmin({ searchQuery = "" }: { searchQuery?: string }) {
+  const q = searchQuery;
   const [page, setPage] = useState(1);
   const [count, setCount] = useState(50);
   const [tier, setTier] = useState<PrintTicketTier>("ADULT");
@@ -145,8 +145,9 @@ export function PrintTicketsAdmin() {
   }, []);
 
   useEffect(() => {
-    void load("");
-  }, [load]);
+    setPage(1);
+    void load(q);
+  }, [load, q]);
 
   async function onIssuePdf() {
     setErr("");
@@ -378,22 +379,7 @@ export function PrintTicketsAdmin() {
       {err && !createOpen ? <div className="admin-alert admin-alert--err">{err}</div> : null}
       {info ? <div className="admin-alert admin-alert--ok">{info}</div> : null}
 
-      <form
-        className="admin-toolbar-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void load(q);
-        }}
-      >
-        <input
-          type="search"
-          placeholder="Код, номер или почта"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <button type="submit" className="btn btn-secondary" disabled={loading}>
-          Найти
-        </button>
+      <div className="admin-toolbar-row">
         <span className="admin-muted-text">
           Всего: {total}
           {pools.length > 0 ?
@@ -405,7 +391,7 @@ export function PrintTicketsAdmin() {
               .join(" · ")}`
           : ""}
         </span>
-      </form>
+      </div>
 
       {rows.length === 0 ? (
         <div className="admin-empty admin-empty--compact">{loading ? "Загрузка…" : "Печатных билетов нет"}</div>

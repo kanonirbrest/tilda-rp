@@ -2476,6 +2476,27 @@ export default function AdminDashboard() {
             todayAction
             aria-label="Дата"
           />
+          <div className="admin-search">
+            <Search size={15} strokeWidth={1.75} className="admin-search__icon" aria-hidden />
+            <input
+              type="search"
+              className="admin-search__input"
+              value={orderSearch}
+              onChange={(e) => setOrderSearch(e.target.value)}
+              placeholder="Поиск: заказ, билет, код, email, телефон…"
+              aria-label="Поиск по заказам и печатным билетам"
+            />
+            {orderSearch ? (
+              <button
+                type="button"
+                className="admin-search__clear"
+                onClick={() => setOrderSearch("")}
+                aria-label="Очистить поиск"
+              >
+                <X size={14} strokeWidth={2} aria-hidden />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="admin-header-right">
           <AdminActionMenu
@@ -2701,27 +2722,6 @@ export default function AdminDashboard() {
                       <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                     </button>
                   </div>
-                </div>
-                <div className="admin-order-search">
-                  <Search size={15} strokeWidth={1.75} className="admin-order-search__icon" aria-hidden />
-                  <input
-                    type="search"
-                    className="admin-order-search__input"
-                    value={orderSearch}
-                    onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Поиск по номеру заказа, билету, email, телефону или имени…"
-                    aria-label="Поиск заказов"
-                  />
-                  {orderSearch ? (
-                    <button
-                      type="button"
-                      className="admin-order-search__clear"
-                      onClick={() => setOrderSearch("")}
-                      aria-label="Очистить поиск"
-                    >
-                      <X size={14} strokeWidth={2} aria-hidden />
-                    </button>
-                  ) : null}
                 </div>
                 <div className="admin-chips">
                   <div className="admin-seg" role="group" aria-label="Даты заказов">
@@ -3811,7 +3811,7 @@ export default function AdminDashboard() {
 
       {tab === "occupancy" ? <AdminOccupancy embedded /> : null}
 
-      {tab === "print" ? <PrintTicketsAdmin /> : null}
+      {tab === "print" ? <PrintTicketsAdmin searchQuery={orderSearchDebounced} /> : null}
 
       {modal.type === "order" ? (
         <AdminModalFrame title="Заказ" onClose={() => setModal({ type: "none" })}>
