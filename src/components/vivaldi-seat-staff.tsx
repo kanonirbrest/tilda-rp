@@ -330,7 +330,7 @@ export function VivaldiSeatStaff({
           <p className="vv-legend" aria-label="Состояние мест">
             <span><i className="vv-swatch-sold" /> Куплено · {counts.bought}</span>
             <span><i className="vv-swatch-complimentary" /> Пригласительный · {counts.invited}</span>
-            <span><i className="vv-swatch-off" /> Занято · {counts.held}</span>
+            <span><i className="vv-swatch-off" /> {hallMode === "sale" ? "Закрыто" : "Занято"} · {counts.held}</span>
             <span><i className="vv-swatch-free" /> Свободно · {counts.free}</span>
           </p>
           <div className="admin-gardens-seat-sales__map god-map-scroll">

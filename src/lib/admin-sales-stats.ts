@@ -209,13 +209,16 @@ export async function querySalesStats(params: {
   slotKind?: string | null;
   /** Фильтр периода: по дате сеанса (по умолчанию) или по дате покупки заказа. */
   dateBy?: SalesStatsDateBy;
+  /** Весь период: без ограничения по датам (диапазон и лимит 366 дней не применяются). */
+  allTime?: boolean;
 }): Promise<SalesStatsResult | { error: "INVALID_DATE" | "RANGE_TOO_LONG" }> {
   const tz = getExhibitionTimezone();
+  const allTime = Boolean(params.allTime);
   const fromYmd = params.fromYmd?.trim() || params.dateYmd?.trim() || "";
   const toYmd = params.toYmd?.trim() || fromYmd;
-  const range = fromYmd ? wallDaysUtcRange(fromYmd, toYmd, tz) : null;
-  if (!range) return { error: "INVALID_DATE" };
-  if (range.dayCount > STATS_RANGE_MAX_DAYS) return { error: "RANGE_TOO_LONG" };
+  const range = allTime ? null : fromYmd ? wallDaysUtcRange(fromYmd, toYmd, tz) : null;
+  if (!allTime && !range) return { error: "INVALID_DATE" };
+  if (range && range.dayCount > STATS_RANGE_MAX_DAYS) return { error: "RANGE_TOO_LONG" };
 
   const slotId = params.slotId?.trim() || null;
   const slotKind = params.slotKind?.trim() || null;
@@ -226,7 +229,7 @@ export async function querySalesStats(params: {
     dateBy === "purchase" ?
       {
         status: { in: paidStatuses },
-        ...orderPurchaseDateWhere(range),
+        ...(range ? orderPurchaseDateWhere(range) : {}),
         ...(slotKind || slotId ?
           {
             slot: {
@@ -239,7 +242,7 @@ export async function querySalesStats(params: {
     : {
         status: { in: paidStatuses },
         slot: {
-          startsAt: { gte: range.start, lte: range.end },
+          ...(range ? { startsAt: { gte: range.start, lte: range.end } } : {}),
           ...(slotKind ? { kind: slotKind } : {}),
           ...(slotId ? { id: slotId } : {}),
         },
@@ -260,7 +263,7 @@ export async function querySalesStats(params: {
       : Promise.resolve([] as { capacity: number | null; kind: string }[])
     : prisma.slot.findMany({
         where: {
-          startsAt: { gte: range.start, lte: range.end },
+          ...(range ? { startsAt: { gte: range.start, lte: range.end } } : {}),
           ...(slotKind ? { kind: slotKind } : {}),
           ...(slotId ? { id: slotId } : {}),
         },
@@ -306,7 +309,7 @@ export async function querySalesStats(params: {
 
   const sold = emptyTierCounts();
   const slotMap = new Map<string, SalesStatsBySlot & { startsAt: Date }>();
-  const dayKeys = enumerateDateKeys(range.from, range.to) ?? [range.from];
+  const dayKeys = range ? (enumerateDateKeys(range.from, range.to) ?? [range.from]) : [];
   const dayMap = new Map<
     string,
     TierSoldCounts & { paidCents: number; groupCents: number; refundedCents: number }
@@ -314,6 +317,16 @@ export async function querySalesStats(params: {
   for (const key of dayKeys) {
     dayMap.set(key, { ...emptyTierCounts(), paidCents: 0, groupCents: 0, refundedCents: 0 });
   }
+  // За весь период дни не перечисляются заранее — бакеты создаются по фактическим датам данных.
+  const dayBucketFor = (date: Date) => {
+    const key = dateKeyInTz(date, tz);
+    let bucket = dayMap.get(key);
+    if (!bucket && allTime) {
+      bucket = { ...emptyTierCounts(), paidCents: 0, groupCents: 0, refundedCents: 0 };
+      dayMap.set(key, bucket);
+    }
+    return bucket;
+  };
   const tierCells = new Map<string, ReportCell>();
   const extraTierLabels = new Map<string, string>();
   const promoCells = new Map<
@@ -387,7 +400,7 @@ export async function querySalesStats(params: {
       if (!slotId) accumulateSalesSlot(slotMap, { ...t, order: t.order });
       const dayAt =
         dateBy === "purchase" ? (t.order.paidAt ?? t.order.createdAt) : t.order.slot.startsAt;
-      const dayBucket = dayMap.get(dateKeyInTz(dayAt, tz));
+      const dayBucket = dayBucketFor(dayAt);
       if (dayBucket) addTier(dayBucket, t.tier, t.source);
     }
   }
@@ -498,7 +511,7 @@ export async function querySalesStats(params: {
     }
     revenueByCurrency.set(currency, bucket);
     const dayAt = dateBy === "purchase" ? (order.paidAt ?? order.createdAt) : order.slot.startsAt;
-    const dayBucket = dayMap.get(dateKeyInTz(dayAt, tz));
+    const dayBucket = dayBucketFor(dayAt);
     if (dayBucket) {
       if (isPrint) dayBucket.groupCents += order.subtotalCents;
       else {
@@ -520,7 +533,8 @@ export async function querySalesStats(params: {
         }))
     : [{ currency: "BYN", paidCents: 0, groupCents: 0, refundedCents: 0, netCents: 0 }];
 
-  const byDay: SalesStatsByDay[] = dayKeys.map((date) => {
+  const sortedDayKeys = range ? dayKeys : [...dayMap.keys()].sort();
+  const byDay: SalesStatsByDay[] = sortedDayKeys.map((date) => {
     const bucket = dayMap.get(date)!;
     return {
       date,
@@ -539,9 +553,9 @@ export async function querySalesStats(params: {
 
   return {
     timezone: tz,
-    date: range.from,
-    dateFrom: range.from,
-    dateTo: range.to,
+    date: range?.from ?? sortedDayKeys[0] ?? "",
+    dateFrom: range?.from ?? sortedDayKeys[0] ?? "",
+    dateTo: range?.to ?? sortedDayKeys[sortedDayKeys.length - 1] ?? "",
     dateBy,
     slotId,
     slotKind,

@@ -97,13 +97,16 @@ export async function queryCheckInStats(params: {
   slotId?: string | null;
   slotKind?: string | null;
   status?: CheckInStatsStatus;
+  /** Весь период: без ограничения по дате сеанса (диапазон и лимит 366 дней не применяются). */
+  allTime?: boolean;
 }): Promise<CheckInStatsResult | { error: "INVALID_DATE" | "RANGE_TOO_LONG" }> {
   const tz = getExhibitionTimezone();
+  const allTime = Boolean(params.allTime);
   const fromYmd = params.fromYmd?.trim() || params.dateYmd?.trim() || "";
   const toYmd = params.toYmd?.trim() || fromYmd;
-  const range = fromYmd ? wallDaysUtcRange(fromYmd, toYmd, tz) : null;
-  if (!range) return { error: "INVALID_DATE" };
-  if (range.dayCount > STATS_RANGE_MAX_DAYS) return { error: "RANGE_TOO_LONG" };
+  const range = allTime ? null : fromYmd ? wallDaysUtcRange(fromYmd, toYmd, tz) : null;
+  if (!allTime && !range) return { error: "INVALID_DATE" };
+  if (range && range.dayCount > STATS_RANGE_MAX_DAYS) return { error: "RANGE_TOO_LONG" };
 
   const status: CheckInStatsStatus = params.status ?? "all";
   const slotId = params.slotId?.trim() || null;
@@ -172,9 +175,9 @@ export async function queryCheckInStats(params: {
 
   return {
     timezone: tz,
-    date: range.from,
-    dateFrom: range.from,
-    dateTo: range.to,
+    date: range?.from ?? bySlot[0]?.dateKey ?? "",
+    dateFrom: range?.from ?? bySlot[0]?.dateKey ?? "",
+    dateTo: range?.to ?? bySlot[bySlot.length - 1]?.dateKey ?? "",
     slotId,
     slotKind,
     status,

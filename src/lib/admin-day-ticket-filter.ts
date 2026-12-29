@@ -1,8 +1,11 @@
 import type { Prisma } from "@prisma/client";
 
-/** Оплаченные билеты без возврата за календарный день сеанса (UTC-диапазон стены TZ). */
+/**
+ * Оплаченные билеты без возврата за календарный день сеанса (UTC-диапазон стены TZ).
+ * range=null — весь период без ограничения по дате сеанса.
+ */
 export function paidActiveTicketsWhereForDay(
-  range: { start: Date; end: Date },
+  range: { start: Date; end: Date } | null,
   slotId: string | null,
   slotKind: string | null = null,
 ): Prisma.TicketWhereInput {
@@ -11,7 +14,7 @@ export function paidActiveTicketsWhereForDay(
     order: {
       status: "PAID",
       slot: {
-        startsAt: { gte: range.start, lte: range.end },
+        ...(range ? { startsAt: { gte: range.start, lte: range.end } } : {}),
         ...(slotKind ? { kind: slotKind } : {}),
         ...(slotId ? { id: slotId } : {}),
       },
@@ -24,7 +27,7 @@ export function paidActiveTicketsWhereForDay(
  * возврат (билет с refundedAt при PAID или REFUNDED заказе).
  */
 export function reportTicketsWhereForDay(
-  range: { start: Date; end: Date },
+  range: { start: Date; end: Date } | null,
   slotId: string | null,
   slotKind: string | null = null,
 ): Prisma.TicketWhereInput {
@@ -32,7 +35,7 @@ export function reportTicketsWhereForDay(
     order: {
       status: { in: ["PENDING", "PAID", "REFUNDED"] },
       slot: {
-        startsAt: { gte: range.start, lte: range.end },
+        ...(range ? { startsAt: { gte: range.start, lte: range.end } } : {}),
         ...(slotKind ? { kind: slotKind } : {}),
         ...(slotId ? { id: slotId } : {}),
       },
@@ -56,16 +59,19 @@ export function orderPurchaseDateWhere(range: {
   };
 }
 
-/** Билеты во всех статусах отчёта о продажах за период по дате покупки заказа. */
+/**
+ * Билеты во всех статусах отчёта о продажах за период по дате покупки заказа.
+ * range=null — весь период без ограничения по дате покупки.
+ */
 export function reportTicketsWhereForPurchasePeriod(
-  range: { start: Date; end: Date },
+  range: { start: Date; end: Date } | null,
   slotId: string | null,
   slotKind: string | null = null,
 ): Prisma.TicketWhereInput {
   return {
     order: {
       status: { in: ["PENDING", "PAID", "REFUNDED"] },
-      ...orderPurchaseDateWhere(range),
+      ...(range ? orderPurchaseDateWhere(range) : {}),
       ...(slotKind || slotId ?
         {
           slot: {

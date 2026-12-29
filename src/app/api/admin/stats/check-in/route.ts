@@ -25,7 +25,8 @@ export async function GET(req: Request) {
   const date = url.searchParams.get("date")?.trim() || null;
   const from = url.searchParams.get("from")?.trim() || null;
   const to = url.searchParams.get("to")?.trim() || null;
-  if (!date && !from) {
+  const allTime = url.searchParams.get("allTime") === "1";
+  if (!allTime && !date && !from) {
     return jsonWithCors(
       req,
       { error: "BAD_REQUEST", message: "Укажите date=YYYY-MM-DD или from и to" },
@@ -51,6 +52,7 @@ export async function GET(req: Request) {
     slotId,
     slotKind,
     status,
+    allTime,
   });
   if ("error" in result) {
     const message =

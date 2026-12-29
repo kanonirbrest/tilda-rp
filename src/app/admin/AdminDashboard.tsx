@@ -256,29 +256,64 @@ type SalesReportTreeItem = { row: SalesReportRow; promos: SalesReportRow[] };
 
 /**
  * Промокоды Дома Рождества («Взрослый (будний) 40 с промокодом DR-…») складываем под свою категорию,
- * чтобы их можно было свернуть. Остальные строки остаются как есть.
+ * чтобы их можно было свернуть. Остальные промокоды (например, на «Всех событиях» или других витринах)
+ * складываем в общую сворачиваемую группу «Промокоды».
  */
 function groupSalesReportRows(rows: SalesReportRow[]): SalesReportTreeItem[] {
   const tierLabels = new Set(rows.filter((r) => r.kind === "tier").map((r) => r.label));
   const promosByParent = new Map<string, SalesReportRow[]>();
+  const orphanPromos: SalesReportRow[] = [];
   const top: SalesReportRow[] = [];
 
   for (const row of rows) {
-    const idx = row.kind === "promo" ? row.label.indexOf(SALES_PROMO_SPLIT) : -1;
-    const parent = idx > 0 ? row.label.slice(0, idx) : null;
-    if (parent && tierLabels.has(parent)) {
-      const list = promosByParent.get(parent) ?? [];
-      list.push(row);
-      promosByParent.set(parent, list);
+    if (row.kind === "promo") {
+      const idx = row.label.indexOf(SALES_PROMO_SPLIT);
+      const parent = idx > 0 ? row.label.slice(0, idx) : null;
+      if (parent && tierLabels.has(parent)) {
+        const list = promosByParent.get(parent) ?? [];
+        list.push(row);
+        promosByParent.set(parent, list);
+      } else {
+        orphanPromos.push(row);
+      }
     } else {
       top.push(row);
     }
   }
 
-  return top.map((row) => ({
+  const items: SalesReportTreeItem[] = top.map((row) => ({
     row,
     promos: row.kind === "tier" ? (promosByParent.get(row.label) ?? []) : [],
   }));
+
+  if (orphanPromos.length > 0) {
+    const sumNullable = (pick: (r: SalesReportRow) => number | null): number | null => {
+      let hasValue = false;
+      let sum = 0;
+      for (const p of orphanPromos) {
+        const v = pick(p);
+        if (v != null) {
+          hasValue = true;
+          sum += v;
+        }
+      }
+      return hasValue ? sum : null;
+    };
+    items.push({
+      row: {
+        key: "promo-group:all",
+        label: "Промокоды",
+        kind: "promo",
+        quota: null,
+        reserved: sumNullable((p) => p.reserved),
+        sold: orphanPromos.reduce((acc, p) => acc + p.sold, 0),
+        refunded: sumNullable((p) => p.refunded),
+      },
+      promos: orphanPromos,
+    });
+  }
+
+  return items;
 }
 
 /** Название строки промокода в разрезе категории: только код. */
@@ -467,7 +502,7 @@ function shiftDateKey(dateKey: string, deltaDays: number): string {
   return `${dt.getUTCFullYear()}-${p(dt.getUTCMonth() + 1)}-${p(dt.getUTCDate())}`;
 }
 
-type StatsPeriod = "day" | "week" | "custom" | "storefront";
+type StatsPeriod = "day" | "week" | "custom" | "all";
 
 const STATS_RANGE_MAX_DAYS = 366;
 
@@ -1477,7 +1512,10 @@ export default function AdminDashboard() {
     void loadOrders();
   }, [authChecked, authed, loadOrders]);
 
+  // «Весь период» — без дат: запросы уходят с allTime=1, диапазон не нужен.
+  const statsAllTime = statsPeriod === "all";
   const statsQueryRange = useMemo(() => {
+    if (statsPeriod === "all") return null;
     if (statsPeriod === "week") {
       const to = todayDateKey();
       return { from: shiftDateKey(to, -6), to };
@@ -1487,32 +1525,26 @@ export default function AdminDashboard() {
       if (statsFrom <= statsTo) return { from: statsFrom, to: statsTo };
       return { from: statsTo, to: statsFrom };
     }
-    if (statsPeriod === "storefront") {
-      if (workspaceKind === "all" || !slotsData) return null;
-      const slots = slotsData.slots.filter((s) => s.kind === workspaceKind);
-      if (slots.length === 0) return null;
-      let from = slots[0]!.dateKey;
-      let to = from;
-      for (const slot of slots) {
-        if (slot.dateKey < from) from = slot.dateKey;
-        if (slot.dateKey > to) to = slot.dateKey;
-      }
-      return { from, to };
-    }
     if (!selectedDate) return null;
     return { from: selectedDate, to: selectedDate };
-  }, [statsPeriod, statsFrom, statsTo, selectedDate, slotsData, workspaceKind]);
+  }, [statsPeriod, statsFrom, statsTo, selectedDate]);
 
   const statsRangeIsSingleDay = statsQueryRange != null && statsQueryRange.from === statsQueryRange.to;
+  const statsPeriodLabel =
+    statsAllTime ? "Весь период"
+    : statsQueryRange ? formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)
+    : null;
 
   const loadDayStats = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!statsQueryRange) return;
-    const span = dateKeyDayIndex(statsQueryRange.to) - dateKeyDayIndex(statsQueryRange.from) + 1;
-    if (span > STATS_RANGE_MAX_DAYS) {
-      setErrMsg("Период не длиннее 366 дней");
-      setCheckInStats(null);
-      setSalesStats(null);
-      return;
+    if (!statsAllTime && !statsQueryRange) return;
+    if (statsQueryRange) {
+      const span = dateKeyDayIndex(statsQueryRange.to) - dateKeyDayIndex(statsQueryRange.from) + 1;
+      if (span > STATS_RANGE_MAX_DAYS) {
+        setErrMsg("Период не длиннее 366 дней");
+        setCheckInStats(null);
+        setSalesStats(null);
+        return;
+      }
     }
     const silent = Boolean(opts?.silent);
     if (!silent) {
@@ -1520,11 +1552,17 @@ export default function AdminDashboard() {
       setStatsLoading(true);
     }
     try {
-      const baseQ = new URLSearchParams(
-        statsQueryRange.from === statsQueryRange.to ?
-          { date: statsQueryRange.from }
-        : { from: statsQueryRange.from, to: statsQueryRange.to },
-      );
+      const baseQ = new URLSearchParams();
+      if (statsAllTime) {
+        baseQ.set("allTime", "1");
+      } else if (statsQueryRange) {
+        if (statsQueryRange.from === statsQueryRange.to) {
+          baseQ.set("date", statsQueryRange.from);
+        } else {
+          baseQ.set("from", statsQueryRange.from);
+          baseQ.set("to", statsQueryRange.to);
+        }
+      }
       if (workspaceKind !== "all") baseQ.set("kind", workspaceKind);
       if (statsSlotId) baseQ.set("slotId", statsSlotId);
       const checkInQ = new URLSearchParams(baseQ);
@@ -1546,7 +1584,7 @@ export default function AdminDashboard() {
     } finally {
       if (!silent) setStatsLoading(false);
     }
-  }, [statsQueryRange, workspaceKind, statsSlotId, statsVisitFilter, statsDateBy]);
+  }, [statsAllTime, statsQueryRange, workspaceKind, statsSlotId, statsVisitFilter, statsDateBy]);
 
   const statsViewKind = useMemo(() => {
     if (statsSlotId && slotsData) {
@@ -2292,18 +2330,21 @@ export default function AdminDashboard() {
     );
   }, [ordersData]);
 
-  /** Сеансы выбранного периода (или все сеансы события в режиме «по дате покупки»). */
+  /** Сеансы выбранного периода (или все сеансы события в режиме «по дате покупки» и за весь период). */
   const statsSlotOptions = useMemo(() => {
-    if (!slotsData || !statsQueryRange) return [];
+    if (!slotsData || (!statsAllTime && !statsQueryRange)) return [];
     return slotsData.slots
       .filter(
         (s) =>
+          statsAllTime ||
           statsDateBy === "purchase" ||
-          (s.dateKey >= statsQueryRange.from && s.dateKey <= statsQueryRange.to),
+          (statsQueryRange != null &&
+            s.dateKey >= statsQueryRange.from &&
+            s.dateKey <= statsQueryRange.to),
       )
       .filter((s) => workspaceKind === "all" || s.kind === workspaceKind)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  }, [slotsData, statsQueryRange, workspaceKind, statsDateBy]);
+  }, [slotsData, statsAllTime, statsQueryRange, workspaceKind, statsDateBy]);
 
   useEffect(() => {
     if (!statsSlotId || !slotsData) return;
@@ -2952,7 +2993,7 @@ export default function AdminDashboard() {
                   />
                   <AdminActionMenu
                     triggerClassName="btn btn-secondary btn-compact"
-                    label="Схема мест"
+                    label="Открыть/закрыть места"
                     items={[
                       { type: "item", label: "Сады 20 окт", onSelect: () => void openGardensSales("2026-10-20", "20:00") },
                       { type: "item", label: "Сады 7 ноя", onSelect: () => void openGardensSales("2026-11-07", "21:00") },
@@ -3076,17 +3117,11 @@ export default function AdminDashboard() {
                   [
                     "Обновление каждые 20 с",
                     checkInStats.timezone,
-                    statsQueryRange ?
-                      formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)
-                    : null,
+                    statsPeriodLabel,
                     workspaceKind === "all" ? null : slotSalesChannelLabel(workspaceKind),
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : statsPeriod === "storefront" && workspaceKind === "all" ?
-                  "Выберите событие в шапке"
-                : statsPeriod === "storefront" && slotsData && !statsQueryRange ?
-                  "Нет сеансов у выбранной витрины"
                 : "Загрузка…"}
               </p>
               <div className="admin-filter-bar__actions">
@@ -3139,16 +3174,31 @@ export default function AdminDashboard() {
               <>
                 <div className="admin-chips">
                   <div className="admin-chip-group">
+                    <span className="admin-chip-group__label">Событие</span>
+                    <AdminSelect
+                      value={workspaceKind}
+                      onChange={(v) => {
+                        setWorkspaceKind(v as ScheduleKindFilter);
+                        setStatsSlotId("");
+                      }}
+                      aria-label="Событие в отчёте"
+                      options={[
+                        { value: "all", label: "Все события" },
+                        ...workspaceKindOptions.map((kind) => ({
+                          value: kind,
+                          label: slotSalesChannelLabel(kind),
+                        })),
+                      ]}
+                    />
+                  </div>
+                  <div className="admin-chip-group">
                     <span className="admin-chip-group__label">Считать по</span>
                     <div className="admin-seg" role="group" aria-label="Считать продажи">
                       <button
                         type="button"
                         aria-pressed={statsDateBy === "purchase"}
                         title="Продажи по дате оплаты"
-                        onClick={() => {
-                          setStatsDateBy("purchase");
-                          if (statsPeriod === "storefront") setStatsPeriod("week");
-                        }}
+                        onClick={() => setStatsDateBy("purchase")}
                       >
                         Дате покупки
                       </button>
@@ -3185,18 +3235,17 @@ export default function AdminDashboard() {
                       >
                         7 дней
                       </button>
-                      {statsDateBy === "slot" ? (
-                        <button
-                          type="button"
-                          aria-pressed={statsPeriod === "storefront"}
-                          onClick={() => {
-                            setStatsPeriod("storefront");
-                            setStatsSlotId("");
-                          }}
-                        >
-                          Все дни события
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        aria-pressed={statsPeriod === "all"}
+                        title="Все даты сразу, без выбора диапазона"
+                        onClick={() => {
+                          setStatsPeriod("all");
+                          setStatsSlotId("");
+                        }}
+                      >
+                        Весь период
+                      </button>
                       <button
                         type="button"
                         aria-pressed={statsPeriod === "custom"}
@@ -3268,19 +3317,15 @@ export default function AdminDashboard() {
                     />
                   </div>
                 ) : null}
-                {statsPeriod === "week" || statsPeriod === "storefront" ? (
+                {statsPeriod === "week" || statsPeriod === "all" ? (
                   <p className="admin-filter-note">
                     {statsPeriod === "week" ?
                       statsQueryRange ?
                         `${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}, включая сегодня`
                       : "—"
                     : workspaceKind === "all" ?
-                      "Выберите событие в шапке сверху — отчёт покроет все его сеансы"
-                    : statsQueryRange ?
-                      `${slotSalesChannelLabel(workspaceKind)} · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}`
-                    : slotsData ?
-                      `У «${slotSalesChannelLabel(workspaceKind)}» пока нет сеансов`
-                    : "Загрузка сеансов…"}
+                      "Все события · за весь период, без ограничения по датам"
+                    : `${slotSalesChannelLabel(workspaceKind)} · за весь период, без ограничения по датам`}
                   </p>
                 ) : null}
               </>
@@ -3291,13 +3336,7 @@ export default function AdminDashboard() {
             <AdminSalesCharts />
           ) : !checkInStats || !salesStats || !salesReport ? (
             <div className="admin-empty admin-empty--compact">
-              {statsPeriod === "storefront" && workspaceKind === "all" ?
-                "Выберите событие в шапке"
-              : statsPeriod === "storefront" && slotsData && !statsQueryRange ?
-                "Нет сеансов у выбранной витрины"
-              : statsLoading ?
-                "Загрузка…"
-              : "Нет данных"}
+              {statsLoading ? "Загрузка…" : "Нет данных"}
             </div>
           ) : (
             <div className="admin-stats-panel">
@@ -3306,7 +3345,7 @@ export default function AdminDashboard() {
               <section className="admin-stats-section" aria-label="Продажи за период">
                 <h3 className="admin-stats-section__title">
                   Отчёт о продажах
-                  {statsQueryRange ? ` · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}` : ""}
+                  {statsPeriodLabel ? ` · ${statsPeriodLabel}` : ""}
                 </h3>
                 {salesStats.revenue && salesStats.revenue.length > 0 ? (
                   <div className="admin-stats-kpi">
@@ -3476,7 +3515,7 @@ export default function AdminDashboard() {
                       <div className="admin-stats-section__head">
                         <h3 className="admin-stats-section__title">
                           Продажи по сеансам
-                          {statsQueryRange ? ` · ${formatStatsRangeLabel(statsQueryRange.from, statsQueryRange.to)}` : ""}
+                          {statsPeriodLabel ? ` · ${statsPeriodLabel}` : ""}
                         </h3>
                         {salesByDay.length > 1 ? (
                           <button
@@ -4316,7 +4355,9 @@ export default function AdminDashboard() {
                       Открыть или закрыть места
                     </button>
                     <p className="admin-hint admin-hint--tight" style={{ marginTop: "0.35rem" }}>
-                      Открывает схему зала. Билет можно сохранить на компьютер или отправить на почту. Оплаты нет, место снимается с продажи.
+                      «Открыть или закрыть места» — схема продажи: клик по серому месту открывает
+                      его в продажу, по зелёному свободному — закрывает; сохраняется сразу,
+                      кнопка «Сохранить» не нужна. Купленные и пригласительные места не меняются.
                     </p>
                   </div>
                 ) : null}
