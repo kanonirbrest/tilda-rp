@@ -3112,7 +3112,7 @@ export default function AdminDashboard() {
             <div className="admin-filter-bar__top">
               <p className="admin-filter-bar__status">
                 {reportView === "charts" ?
-                  "Графики Дома Рождества"
+                  "Графики продаж по дням"
                 : checkInStats && salesStats ?
                   [
                     "Обновление каждые 20 с",
@@ -3333,7 +3333,7 @@ export default function AdminDashboard() {
           </div>
 
           {reportView === "charts" ? (
-            <AdminSalesCharts />
+            <AdminSalesCharts initialKind={workspaceKind === "all" ? undefined : workspaceKind} />
           ) : !checkInStats || !salesStats || !salesReport ? (
             <div className="admin-empty admin-empty--compact">
               {statsLoading ? "Загрузка…" : "Нет данных"}

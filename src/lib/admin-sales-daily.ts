@@ -15,7 +15,7 @@ import {
   DOM_ROZHDESTVA_SALES_OPENS,
   listDomRozhdestvaSessions,
 } from "@/lib/dom-rozhdestva/schedule";
-import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
+import { DOM_ROZHDESTVA_SLOT_KIND, isDomRozhdestvaFamilyKind } from "@/lib/slot-kind";
 import type { SalesStatsDateBy } from "@/lib/admin-sales-stats";
 
 const STATS_RANGE_MAX_DAYS = 366;
@@ -117,7 +117,7 @@ async function resolveRange(params: {
   const today = dateKeyInTz(new Date(), params.tz);
   if (params.dateBy === "purchase") {
     const from =
-      params.slotKind === DOM_ROZHDESTVA_SLOT_KIND ? DOM_ROZHDESTVA_SALES_OPENS.date : bounds.from;
+      isDomRozhdestvaFamilyKind(params.slotKind) ? DOM_ROZHDESTVA_SALES_OPENS.date : bounds.from;
     const to = today < bounds.to ? today : bounds.to;
     const resolved = from <= to ? { from, to } : { from, to: from };
     const span = wallDaysUtcRange(resolved.from, resolved.to, params.tz);

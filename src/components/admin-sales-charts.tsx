@@ -25,6 +25,8 @@ import {
   DOM_ROZHDESTVA_SALES_OPENS,
   listDomRozhdestvaSessions,
 } from "@/lib/dom-rozhdestva/schedule";
+import { GATSBY_EVENT, isGatsbySlotKind } from "@/lib/gatsby/event";
+import { SYMPHONY_EVENT } from "@/lib/hall/events";
 import { formatMinorUnits } from "@/lib/money";
 import { DOM_ROZHDESTVA_SLOT_KIND } from "@/lib/slot-kind";
 import {
@@ -81,13 +83,64 @@ type SalesDailyResponse = {
 type ChartsPeriod = "storefront" | "week" | "custom";
 type ChartsDateBy = "purchase" | "slot";
 
-const TICKET_SERIES = [
-  { key: "adult" as const, label: "Взрослый", color: "#c4a35a" },
-  { key: "child" as const, label: "Детский", color: "#7dd3fc" },
-  { key: "concession" as const, label: "Льготный", color: "#c4b5fd" },
-  { key: "group" as const, label: "Групповой", color: "#4ade80" },
-  { key: "unknown" as const, label: "Без типа", color: "#8b92a8" },
+type ChartEventOption = {
+  kind: string;
+  label: string;
+  shortLabel: string;
+  href: string;
+  /** Дата разового события (для многодневного Дома Рождества не задаётся). */
+  eventDate?: string;
+};
+
+const CHART_EVENTS: ChartEventOption[] = [
+  {
+    kind: DOM_ROZHDESTVA_SLOT_KIND,
+    label: "Дом Рождества",
+    shortLabel: "Дом Рождества",
+    href: "/dom-rozhdestva",
+  },
+  {
+    kind: SYMPHONY_EVENT.kind,
+    label: "Симфонический оркестр",
+    shortLabel: "Симфонический",
+    href: SYMPHONY_EVENT.path,
+    eventDate: SYMPHONY_EVENT.date,
+  },
+  {
+    kind: GATSBY_EVENT.kind,
+    label: "Ночь в стиле Гэтсби",
+    shortLabel: "Гэтсби",
+    href: GATSBY_EVENT.path,
+    eventDate: GATSBY_EVENT.date,
+  },
 ];
+
+function resolveChartKind(kind: string | undefined): string {
+  if (kind && CHART_EVENTS.some((item) => item.kind === kind)) return kind;
+  return DOM_ROZHDESTVA_SLOT_KIND;
+}
+
+type TicketSeriesKey = "adult" | "child" | "concession" | "group" | "unknown";
+type TicketSeriesItem = { key: TicketSeriesKey; label: string; color: string };
+
+const TICKET_SERIES: TicketSeriesItem[] = [
+  { key: "adult", label: "Взрослый", color: "#c4a35a" },
+  { key: "child", label: "Детский", color: "#7dd3fc" },
+  { key: "concession", label: "Льготный", color: "#c4b5fd" },
+  { key: "group", label: "Групповой", color: "#4ade80" },
+  { key: "unknown", label: "Без типа", color: "#8b92a8" },
+];
+
+const GATSBY_TICKET_SERIES: TicketSeriesItem[] = [
+  { key: "concession", label: "Dress-code Гэтсби", color: "#c4b5fd" },
+  { key: "adult", label: "Стандарт", color: "#c4a35a" },
+  { key: "group", label: "Групповой", color: "#4ade80" },
+  { key: "unknown", label: "Без типа", color: "#8b92a8" },
+];
+
+function ticketSeriesForKind(kind: string): TicketSeriesItem[] {
+  return isGatsbySlotKind(kind) ? GATSBY_TICKET_SERIES : TICKET_SERIES;
+}
 
 function shiftDateKey(dateKey: string, deltaDays: number): string {
   const dt = parseYmd(dateKey);
@@ -171,7 +224,19 @@ type SalesFallback = {
   byDay?: SalesFallbackDay[];
 };
 
-function defaultStorefrontRange(dateBy: ChartsDateBy): { from: string; to: string } {
+function defaultStorefrontRange(
+  event: ChartEventOption,
+  dateBy: ChartsDateBy,
+): { from: string; to: string } {
+  if (event.eventDate) {
+    if (dateBy === "purchase") {
+      const today = todayDateKey();
+      const from = DOM_ROZHDESTVA_SALES_OPENS.date;
+      const to = today < event.eventDate ? today : event.eventDate;
+      return from <= to ? { from, to } : { from, to: from };
+    }
+    return { from: event.eventDate, to: event.eventDate };
+  }
   const dates = listDomRozhdestvaSessions().map((session) => session.date);
   let first = dates[0] ?? DOM_ROZHDESTVA_SALES_OPENS.date;
   let last = first;
@@ -232,6 +297,7 @@ function fromSalesFallback(
   sales: SalesFallback,
   range: { from: string; to: string },
   dateBy: ChartsDateBy,
+  slotKind: string,
 ): SalesDailyResponse {
   const revenue = sales.revenue?.[0];
   const days = withCumulative(sales.byDay ?? []);
@@ -240,7 +306,7 @@ function fromSalesFallback(
     dateFrom: sales.dateFrom ?? sales.date ?? range.from,
     dateTo: sales.dateTo ?? sales.date ?? range.to,
     dateBy,
-    slotKind: DOM_ROZHDESTVA_SLOT_KIND,
+    slotKind,
     currency: revenue?.currency ?? "BYN",
     days,
     totals: {
@@ -264,15 +330,17 @@ type ChartRow = SalesDailyPoint & { label: string; netMajor: number; cumulativeN
 function TicketsTooltip({
   active,
   payload,
+  series,
 }: {
   active?: boolean;
   payload?: { payload: ChartRow }[];
+  series: TicketSeriesItem[];
 }) {
   if (!active || !payload?.[0]) return null;
   const row = payload[0].payload;
-  const parts = TICKET_SERIES.filter((series) => row[series.key] > 0).map(
-    (series) => `${series.label} ${row[series.key]}`,
-  );
+  const parts = series
+    .filter((item) => row[item.key] > 0)
+    .map((item) => `${item.label} ${row[item.key]}`);
   return (
     <div className="admin-chart-tip">
       <p className="admin-chart-tip__date">{formatDateKeyLong(row.date)}</p>
@@ -328,7 +396,8 @@ const GRID = "rgba(42, 48, 64, 0.9)";
 const AXIS = "#8b92a8";
 const CUMULATIVE = "#fb7185";
 
-export function AdminSalesCharts() {
+export function AdminSalesCharts({ initialKind }: { initialKind?: string } = {}) {
+  const [kind, setKind] = useState<string>(() => resolveChartKind(initialKind));
   const [dateBy, setDateBy] = useState<ChartsDateBy>("purchase");
   const [period, setPeriod] = useState<ChartsPeriod>("storefront");
   const [from, setFrom] = useState(() => shiftDateKey(todayDateKey(), -6));
@@ -337,6 +406,18 @@ export function AdminSalesCharts() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [emptyDays, setEmptyDays] = useState(false);
+
+  useEffect(() => {
+    if (initialKind) {
+      setKind(resolveChartKind(initialKind));
+    }
+  }, [initialKind]);
+
+  const activeEvent = useMemo(
+    () => CHART_EVENTS.find((item) => item.kind === kind) ?? CHART_EVENTS[0]!,
+    [kind],
+  );
+  const ticketSeries = useMemo(() => ticketSeriesForKind(kind), [kind]);
 
   const queryRange = useMemo(() => {
     if (period === "storefront") return null;
@@ -351,10 +432,10 @@ export function AdminSalesCharts() {
   const load = useCallback(async () => {
     setLoading(true);
     setErr("");
-    const range = queryRange ?? defaultStorefrontRange(dateBy);
+    const range = queryRange ?? defaultStorefrontRange(activeEvent, dateBy);
     try {
       const dailyQ = new URLSearchParams({
-        kind: DOM_ROZHDESTVA_SLOT_KIND,
+        kind: activeEvent.kind,
         dateBy,
         from: range.from,
         to: range.to,
@@ -370,20 +451,20 @@ export function AdminSalesCharts() {
       }
       const sales = await apiFetch<SalesFallback>(
         `/api/admin/stats/sales?${new URLSearchParams({
-          kind: DOM_ROZHDESTVA_SLOT_KIND,
+          kind: activeEvent.kind,
           dateBy,
           from: range.from,
           to: range.to,
         })}`,
       );
-      setData(fromSalesFallback(sales, range, dateBy));
+      setData(fromSalesFallback(sales, range, dateBy, activeEvent.kind));
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : String(e));
       setData(null);
     } finally {
       setLoading(false);
     }
-  }, [dateBy, queryRange]);
+  }, [activeEvent, dateBy, queryRange]);
 
   useEffect(() => {
     void load();
@@ -400,8 +481,8 @@ export function AdminSalesCharts() {
   }, [data]);
 
   const activeSeries = useMemo(
-    () => TICKET_SERIES.filter((series) => (data?.totals[series.key] ?? 0) > 0),
-    [data],
+    () => ticketSeries.filter((series) => (data?.totals[series.key] ?? 0) > 0),
+    [data, ticketSeries],
   );
 
   const tableRows = useMemo(() => {
@@ -439,7 +520,7 @@ export function AdminSalesCharts() {
           <div className="admin-filter-bar__top">
             <p className="admin-filter-bar__status">
               {[
-                "Дом Рождества",
+                activeEvent.label,
                 data ? data.timezone : null,
                 data ? formatDateRangeLabel(data.dateFrom, data.dateTo) : loading ? "Загрузка…" : null,
               ]
@@ -447,7 +528,7 @@ export function AdminSalesCharts() {
                 .join(" · ")}
             </p>
             <div className="admin-filter-bar__actions">
-              <a className="admin-filter-link" href="/dom-rozhdestva">
+              <a className="admin-filter-link" href={activeEvent.href}>
                 <ExternalLink size={14} strokeWidth={1.75} aria-hidden />
                 Витрина
               </a>
@@ -464,6 +545,22 @@ export function AdminSalesCharts() {
           </div>
 
           <div className="admin-filter-bar__grid">
+            <div className="admin-filter-field admin-filter-field--wide">
+              <span className="admin-filter-label">Событие</span>
+              <div className="admin-seg" role="group" aria-label="Событие">
+                {CHART_EVENTS.map((item) => (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    aria-pressed={kind === item.kind}
+                    onClick={() => setKind(item.kind)}
+                  >
+                    {item.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="admin-filter-field admin-filter-field--wide">
               <span className="admin-filter-label">Период</span>
               <div className="admin-seg" role="group" aria-label="Период">
@@ -509,6 +606,8 @@ export function AdminSalesCharts() {
                     : "—"
                   : dateBy === "purchase" ?
                     "С открытия продаж до сегодня (не дальше последнего сеанса)"
+                  : activeEvent.eventDate ?
+                    `День события (${formatDateKeyShort(activeEvent.eventDate)})`
                   : "Все дни сеансов Дома Рождества"}
                 </p>
               </div>
@@ -614,12 +713,12 @@ export function AdminSalesCharts() {
                     axisLine={false}
                     width={40}
                   />
-                  <Tooltip content={<TicketsTooltip />} />
+                  <Tooltip content={<TicketsTooltip series={ticketSeries} />} />
                   <Legend
                     wrapperStyle={{ fontSize: 12, color: AXIS }}
                     formatter={(value) => <span style={{ color: "#e8eaef" }}>{value}</span>}
                   />
-                  {(activeSeries.length > 0 ? activeSeries : TICKET_SERIES.slice(0, 3)).map((series) => (
+                  {(activeSeries.length > 0 ? activeSeries : ticketSeries.slice(0, 3)).map((series) => (
                     <Bar
                       key={series.key}
                       yAxisId="day"
