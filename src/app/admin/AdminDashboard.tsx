@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { BarChart3, Download, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { BarChart3, Download, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { AdminActionMenu } from "@/components/admin/action-menu";
 import { AdminDateField, AdminDateRangeField } from "@/components/admin/date-field";
 import { AdminLoadingOverlay } from "@/components/admin/loading-overlay";
@@ -1302,6 +1302,8 @@ export default function AdminDashboard() {
   const [orderPayFilter, setOrderPayFilter] = useState<OrderPayFilter>("all");
   const [orderVisitFilter, setOrderVisitFilter] = useState<OrderVisitFilter>("all");
   const [orderAllDates, setOrderAllDates] = useState(false);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderSearchDebounced, setOrderSearchDebounced] = useState("");
   const [ordersPage, setOrdersPage] = useState(1);
   const [promosPage, setPromosPage] = useState(1);
   const [promosData, setPromosData] = useState<PromoRow[] | null>(null);
@@ -1426,13 +1428,26 @@ export default function AdminDashboard() {
     setModal({ type: "vivaldi-seats", slot, mode });
   }
 
+  useEffect(() => {
+    const trimmed = orderSearch.trim();
+    const timer = window.setTimeout(() => {
+      setOrderSearchDebounced(trimmed);
+      setOrdersPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [orderSearch]);
+
   const loadOrders = useCallback(async () => {
     setErrMsg("");
     setLoading(true);
     try {
       const q = new URLSearchParams({ limit: "2000" });
       if (workspaceKind !== "all") q.set("kind", workspaceKind);
-      if (!orderAllDates) q.set("date", selectedDate);
+      if (orderSearchDebounced) {
+        q.set("q", orderSearchDebounced);
+      } else if (!orderAllDates) {
+        q.set("date", selectedDate);
+      }
       const data = await apiFetch<OrdersResponse>(`/api/admin/orders?${q}`);
       setOrdersData(data);
     } catch (e: unknown) {
@@ -1441,7 +1456,7 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [workspaceKind, orderAllDates, selectedDate]);
+  }, [workspaceKind, orderAllDates, selectedDate, orderSearchDebounced]);
 
   const loadPromos = useCallback(async () => {
     setErrMsg("");
@@ -2222,8 +2237,11 @@ export default function AdminDashboard() {
     if (orderPayFilter === "failed") {
       return ordersData.orders.filter((o) => isUnsuccessfulOrderStatus(o.status));
     }
+    if (orderSearchDebounced && orderPayFilter === "all") {
+      return ordersData.orders;
+    }
     return ordersData.orders.filter((o) => isActiveOrderStatus(o.status));
-  }, [ordersData, orderPayFilter]);
+  }, [ordersData, orderPayFilter, orderSearchDebounced]);
 
   const filteredOrders = useMemo(
     () => ordersListPool.filter((o) => orderMatchesFilters(o, orderPayFilter, orderVisitFilter)),
@@ -2683,6 +2701,27 @@ export default function AdminDashboard() {
                       <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                     </button>
                   </div>
+                </div>
+                <div className="admin-order-search">
+                  <Search size={15} strokeWidth={1.75} className="admin-order-search__icon" aria-hidden />
+                  <input
+                    type="search"
+                    className="admin-order-search__input"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder="Поиск по номеру заказа, билету, email, телефону или имени…"
+                    aria-label="Поиск заказов"
+                  />
+                  {orderSearch ? (
+                    <button
+                      type="button"
+                      className="admin-order-search__clear"
+                      onClick={() => setOrderSearch("")}
+                      aria-label="Очистить поиск"
+                    >
+                      <X size={14} strokeWidth={2} aria-hidden />
+                    </button>
+                  ) : null}
                 </div>
                 <div className="admin-chips">
                   <div className="admin-seg" role="group" aria-label="Даты заказов">

@@ -71,6 +71,7 @@ export async function GET(req: Request) {
   const offset = Math.max(0, Number.parseInt(url.searchParams.get("offset") ?? "0", 10) || 0);
   const slotKind = parseOptionalSlotKind(url.searchParams.get("kind"));
   const dateYmd = url.searchParams.get("date")?.trim() || "";
+  const search = url.searchParams.get("q")?.trim() || "";
   const tz = getExhibitionTimezone();
 
   const slotWhere: Prisma.SlotWhereInput = {};
@@ -87,8 +88,25 @@ export async function GET(req: Request) {
     slotWhere.startsAt = { gte: range.start, lte: range.end };
   }
 
-  const where: Prisma.OrderWhereInput =
-    Object.keys(slotWhere).length > 0 ? { slot: slotWhere } : {};
+  const whereAnd: Prisma.OrderWhereInput[] = [];
+  if (Object.keys(slotWhere).length > 0) {
+    whereAnd.push({ slot: slotWhere });
+  }
+  if (search) {
+    whereAnd.push({
+      OR: [
+        { id: { contains: search, mode: "insensitive" } },
+        { bepaidUid: { contains: search, mode: "insensitive" } },
+        { bepaidPaymentUid: { contains: search, mode: "insensitive" } },
+        { customer: { name: { contains: search, mode: "insensitive" } } },
+        { customer: { email: { contains: search, mode: "insensitive" } } },
+        { customer: { phone: { contains: search, mode: "insensitive" } } },
+        { tickets: { some: { publicToken: { contains: search, mode: "insensitive" } } } },
+        { tickets: { some: { id: { contains: search, mode: "insensitive" } } } },
+      ],
+    });
+  }
+  const where: Prisma.OrderWhereInput = whereAnd.length > 0 ? { AND: whereAnd } : {};
 
   const [total, rows, facets] = await Promise.all([
     prisma.order.count({ where }),
