@@ -9,7 +9,7 @@ export const GATSBY_EVENT = {
   time: "21:00",
   path: "/noch-v-stile-getsbi",
   ageRating: "18+",
-  capacity: 600,
+  capacity: 495,
   /** Стандарт — полный вход без дресс-кода. */
   standardCents: 60_00,
   /** Dress-code Гэтсби — дешевле при элементе стиля 1920-х. */
